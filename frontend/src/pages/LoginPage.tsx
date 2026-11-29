@@ -1,6 +1,49 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link } from 'react-router'
+import { login } from '../api/auth'
 
 function LoginPage() {
+    const [email, setEmail] = useState<string>('')
+    const [password,setPassword] = useState<string>('')
+    const [successMessage, setSuccessMessage] = useState<string>('')
+    const [errorMessage, setErrorMessage] = useState<string>('')
+    const [isLoading,setIsLoading] = useState<boolean>(false)
+
+    const isFormValid =
+            email.trim() !== '' && password !== ''
+    
+    // ログインフォーム送信処理
+    const handleSubmit = async (
+        e: FormEvent<HTMLFormElement>
+    ) => {
+        e.preventDefault()
+        if (!isFormValid || isLoading) {
+            return
+        }
+        setSuccessMessage('')
+        setErrorMessage('')
+        setIsLoading(true)
+
+        try {
+            const data = await login({
+                email: email.trim(),
+                password: password,
+            })
+            setSuccessMessage(data.message)
+            setPassword('')
+        } catch (error) {
+            if (error instanceof Error) {
+                setErrorMessage(error.message)
+            } else {
+                setErrorMessage('ログインに失敗しました')
+            }
+            
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
     return (
         <div className="flex min-h-screen flex-col bg-green-50">
 
@@ -32,8 +75,23 @@ function LoginPage() {
                         </p>
                     </div>
 
+                    {/* ログイン成功メッセージ */}
+                    {successMessage && (
+                        <div role="status" className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+                            {successMessage}
+                        </div>
+                    )}
+
+                    {/* ログインエラーメッセージ */}
+                    {errorMessage && (
+                        <div role="alert"
+                             className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                                {errorMessage}
+                        </div>
+                    )}
+
                     {/* ログインフォーム */}
-                    <form className="space-y-6">
+                    <form onSubmit={handleSubmit} className="space-y-6">
                      <div>
                         <label htmlFor="email" className="mb-2 block text-sm font-medium text-gray-700">
                             メールアドレス
@@ -45,9 +103,13 @@ function LoginPage() {
                             type="email"
                             autoComplete="email"
                             placeholder="example@example.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
                             required
+                            disabled={isLoading}
                             className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none 
-                                      focus:border-green-600 focus:ring-2 focus:ring-green-200" />
+                                      focus:border-green-600 focus:ring-2 focus:ring-green-200
+                                      disabled:bg-gray-100 disabled:cursor-not-allowed" />
                      </div>
 
                      {/* パスワード */}
@@ -62,14 +124,21 @@ function LoginPage() {
                             type="password"
                             autoComplete="current-password"
                             placeholder="パスワードを入力"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
                             required
+                            disabled={isLoading}
                             className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none 
-                                       focus:border-green-600 focus:ring-2 focus:ring-green-200"/>
+                                       focus:border-green-600 focus:ring-2 focus:ring-green-200
+                                       disabled:bg-gray-100 disabled:cursor-not-allowed"/>
                      </div>
 
                      {/* ログインボタン */}
-                     <button type="button" className="w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white transition-colors hover:bg-green-800">
-                         ログイン
+                     <button type="submit"  disabled={!isFormValid || isLoading}
+                             className="w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white 
+                             transition-colors hover:bg-green-800
+                             disabled:cursor-not-allowed disabled:bg-gray-300">
+                         {isLoading ? 'ログイン中...' : 'ログイン'}
                      </button>
                     </form>
 
