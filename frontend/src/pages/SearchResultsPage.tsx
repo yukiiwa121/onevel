@@ -2,14 +2,17 @@ import { Link, useSearchParams } from 'react-router'
 import { experiences } from '../data/experiences'
 import { hotels } from '../data/hotels'
 import HotelCard from '../components/hotels/HotelCard'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import SearchSidebar from '../components/hotels/SearchSidebar'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
 
     //URLからカテゴリーIDを取得
-    const experienceIds = searchParams.get('experiences') ?.split(',').filter(Boolean) ?? []
+    const experienceIds = useMemo(() => {
+         return searchParams.get('experiences') ?.split(',').filter(Boolean) ?? []
+      }, [searchParams])
+
     const toggleExperience = (id: string) => {
         setSelectedIds((prev) =>
           prev.includes(id) ? prev.filter((selectedId) => selectedId !== id) : [...prev, id]
@@ -28,7 +31,7 @@ function SearchResultsPage() {
     const [selectedIds, setSelectedIds] = useState<string[]>(experienceIds)
       useEffect(() => {
         setSelectedIds(experienceIds)
-      }, [searchParams])
+      }, [experienceIds])
     const selectedExperiences = experiences.filter((experience) =>
     experienceIds.includes(experience.id)
     )

@@ -31,7 +31,7 @@ function HotelCard({ hotel }: HotelCardProps) {
                     {hotel.prefecture}
                 </p>
 
-                {/* 宿の説明　*/}
+                {/* 宿の説明 */}
                 <p className="mb-4 text-sm text-gray-700">
                     {hotel.description}
                 </p>
