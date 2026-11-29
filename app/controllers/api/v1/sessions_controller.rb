@@ -1,13 +1,12 @@
 module Api
     module V1
-        module Admin
-            class SessionsController < ApplicationController
+        class SessionsController < ApplicationController
                 def create
                     response.headers["Cache-Control"] = "no-store"
 
                     user = User.find_by(email: params[:email])
 
-                    if user&.authenticate(params[:password]) && user.role_admin?
+                    if user&.authenticate(params[:password])
                         reset_session
                         session[:user_id] = user.id
 
@@ -37,12 +36,6 @@ module Api
                             status: :unauthorized
                     end
 
-                    unless user.role_admin?
-                        return render json: {
-                            error: "管理者権限が必要です"},
-                            status: :forbidden
-                    end
-
                     render json: {
                         user: {
                             id: user.id,
@@ -61,7 +54,6 @@ module Api
                         message: "ログアウトしました"},
                         status: :ok
                 end
-            end
         end
     end
 end
