@@ -1,0 +1,105 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+
+import { AuthContext } from './AuthContext'
+import type { AuthContextType } from './AuthContext'
+
+import type { AuthUser, LoginCredentials, LoginResponse, }from '../types/auth'
+import { login as loginApi, logout as logoutApi, getCurrentUser, } from '../api/auth'
+
+//AuthProviderのpropsの型定義
+type AuthProviderProps = {
+    children: ReactNode
+}
+
+export function AuthProvider({ children }: AuthProviderProps) {
+    //認証状態の管理
+    const [user, setUser] = useState<AuthUser | null>(null)
+    const [isLoading, setIsLoading] = useState<boolean>(true)
+    const [authError, setAuthError] = useState<string | null>(null)
+
+    //アプリ起動時のログイン状態確認
+    useEffect(() => {
+        let active = true
+
+        const initializeAuth = async () => {
+            try {
+                const currentUser = await getCurrentUser()
+
+                if (active) {
+                    setUser(currentUser)
+                }
+            } catch (error) {
+                if (active) {
+                    setAuthError(
+                        error instanceof Error
+                        ? error.message
+                        : 'ログイン状態の確認に失敗しました'
+                    )
+                }
+            } finally {
+                if (active) {
+                    setIsLoading(false)
+                }
+            }
+        }
+        void initializeAuth()
+
+        return () => {
+            active = false
+        }
+    }, [])
+
+    //ログイン処理
+    const login = async (credentials: LoginCredentials): Promise<LoginResponse> => {
+        const data = await loginApi(credentials)
+        setUser(data.user)
+        setAuthError(null)
+
+        return data
+    }
+
+    //ログアウト処理
+    const logout = async (): Promise<void> => {
+        await logoutApi()
+
+        setUser(null)
+        setAuthError(null)
+    }
+
+    //ユーザー情報の再取得
+    const refreshUser = async (): Promise<void> => {
+        setIsLoading(true)
+        setAuthError(null)
+
+        try {
+            const currentUser = await getCurrentUser()
+            setUser(currentUser)
+        } catch (error) {
+            setAuthError(
+                error instanceof Error
+                ? error.message: 'ログイン状態の確認に失敗しました'
+            )
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
+    //認証情報の共有
+    const value: AuthContextType = {
+        user,
+        isAuthenticated: user !== null,
+        isAdmin: user?.role === 'admin',
+        isLoading,
+        authError,
+        login,
+        logout,
+        refreshUser,
+    }
+
+    return (
+        <AuthContext.Provider value={value}>
+            {children}
+        </AuthContext.Provider>
+    )
+}

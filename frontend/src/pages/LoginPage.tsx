@@ -1,29 +1,29 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
-import { login } from '../api/auth'
+import { useAuth } from '../hooks/useAuth'
 
 function LoginPage() {
+    const { login, isLoading: isAuthLoading, isAuthenticated, } = useAuth()
     const [email, setEmail] = useState<string>('')
     const [password,setPassword] = useState<string>('')
     const [successMessage, setSuccessMessage] = useState<string>('')
     const [errorMessage, setErrorMessage] = useState<string>('')
-    const [isLoading,setIsLoading] = useState<boolean>(false)
+    const [isSubmitting,setIsSubmitting] = useState<boolean>(false)
 
     const isFormValid =
             email.trim() !== '' && password !== ''
+    const isFormDisabled = isAuthLoading || isSubmitting || isAuthenticated
     
     // ログインフォーム送信処理
-    const handleSubmit = async (
-        e: FormEvent<HTMLFormElement>
-    ) => {
+    const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
-        if (!isFormValid || isLoading) {
-            return
-        }
+
+        if (!isFormValid || isFormDisabled) return
+        
         setSuccessMessage('')
         setErrorMessage('')
-        setIsLoading(true)
+        setIsSubmitting(true)
 
         try {
             const data = await login({
@@ -40,7 +40,7 @@ function LoginPage() {
             }
             
         } finally {
-            setIsLoading(false)
+            setIsSubmitting(false)
         }
     }
 
@@ -106,7 +106,7 @@ function LoginPage() {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
-                            disabled={isLoading}
+                            disabled={isFormDisabled}
                             className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none 
                                       focus:border-green-600 focus:ring-2 focus:ring-green-200
                                       disabled:bg-gray-100 disabled:cursor-not-allowed" />
@@ -127,18 +127,18 @@ function LoginPage() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
-                            disabled={isLoading}
+                            disabled={isFormDisabled}
                             className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none 
                                        focus:border-green-600 focus:ring-2 focus:ring-green-200
                                        disabled:bg-gray-100 disabled:cursor-not-allowed"/>
                      </div>
 
                      {/* ログインボタン */}
-                     <button type="submit"  disabled={!isFormValid || isLoading}
+                     <button type="submit"  disabled={!isFormValid || isFormDisabled}
                              className="w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white 
                              transition-colors hover:bg-green-800
                              disabled:cursor-not-allowed disabled:bg-gray-300">
-                         {isLoading ? 'ログイン中...' : 'ログイン'}
+                         {isAuthLoading ? '認証状態を確認中...': isSubmitting ? 'ログイン中...' : isAuthenticated ? 'ログイン済み' : 'ログイン'}
                      </button>
                     </form>
 
@@ -162,5 +162,6 @@ function LoginPage() {
         </div>
     )
 }
+
 
 export default LoginPage
