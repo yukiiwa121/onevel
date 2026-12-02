@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import DogProfileGuideModal from './DogprofileGuideModal'
 
 function Header() {
-    const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, } = useAuth()
+    const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, logout, } = useAuth()
+    const navigate = useNavigate()
     const isMember = user?.role === 'member'
+    const isOperator = user?.role === 'operator'
     const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false)
+    const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false)
+    const [logoutError, setLogoutError] = useState<string | null>(null)
+    const logoutInProgressRef = useRef(false)
     const menuButtonRef = useRef<HTMLButtonElement>(null)
     const menuRef = useRef<HTMLDivElement>(null)
     const wasDogProfileGuideOpen = useRef(false)
     const [isDogProfileGuideOpen, setIsDogProfileGuideOpen] = useState<boolean>(false)
-    const canOpenMenu = !isLoading && !authError && (!isAuthenticated || isMember || isAdmin)
+    const canOpenMenu = !isLoading && !authError && (!isAuthenticated || isMember || isAdmin || isOperator )
     const isMenuVisible = isMenuOpen && canOpenMenu
     const toggleMenu = () => {
         setIsMenuOpen((prev) => !prev)
@@ -33,6 +38,33 @@ function Header() {
         await refreshUser()
     }
 
+    //ログアウト処理
+    const handleLogout = async () => {
+        if (
+            logoutInProgressRef.current ||
+            isLoading ||
+            authError ||
+            !isAuthenticated
+        ) return
+
+        logoutInProgressRef.current = true
+        setIsLoggingOut(true)
+        setLogoutError(null)
+
+        try {
+            await logout()
+            closeMenu()
+            navigate('/', { replace: true})
+        } catch (error) {
+            setLogoutError(
+                error instanceof Error ? error.message : 'ログアウトに失敗しました'
+            )
+        } finally {
+            logoutInProgressRef.current = false
+            setIsLoggingOut(false)
+        }
+    }
+
     useEffect(() => {
         if (
             wasDogProfileGuideOpen.current &&
@@ -49,6 +81,7 @@ function Header() {
         if (!isMenuVisible) return
 
         const handleOutsideClick = (e: PointerEvent) => {
+            if(logoutInProgressRef.current) return
             const target = e.target
 
             if (!(target instanceof Node)) return
@@ -62,6 +95,7 @@ function Header() {
         }
 
         const handleKeyDown = (e: KeyboardEvent) => {
+            if (logoutInProgressRef.current) return
             if (e.key === 'Escape' ) {
                 e.preventDefault()
                 setIsMenuOpen(false)
@@ -156,7 +190,7 @@ function Header() {
                      ref={menuButtonRef}
                      type="button"
                      onClick={toggleMenu}
-                     disabled={!canOpenMenu}
+                     disabled={!canOpenMenu || isLoggingOut}
                      aria-label={isMenuVisible ? 'メニューを閉じる' : 'メニューを開く'}
                      aria-expanded={isMenuVisible}
                      aria-controls={ isMenuVisible ? 'header-menu' : undefined }
@@ -186,6 +220,14 @@ function Header() {
                  </button>
                 </div>
             </div>
+            {/* ログアウトエラー */}
+            {logoutError && (
+                <div role="alert"
+                     className="mt-3 rounded-lg border border-red-200
+                                bg-red-50 px-4 py-3 text-sm text-red-700">
+                            {logoutError}
+                </div>
+            )}
             {/* 展開メニュー */}
             {isMenuVisible && (
                 <div ref={menuRef}
@@ -242,11 +284,18 @@ function Header() {
                                                     </button>
                                                 {/* ログアウト */ }
                                                   <button type="button"
-                                                          disabled
+                                                          onClick={handleLogout}
+                                                          disabled={isLoggingOut || isLoading}
+                                                          aria-busy={isLoggingOut}
                                                           className="w-full rounded-lg px-3 py-3
                                                                      text-left text-sm font-medium text-green-800
-                                                                      disabled:cursor-not-allowed disabled:opacity-50">
-                                                                    ログアウト
+                                                                     transition-colors hover:bg-green-50
+                                                                     focus-visible:outline-2
+                                                                     focus-visible:outline-green-700 
+                                                                     disabled:cursor-not-allowed 
+                                                                     disabled:opacity-50
+                                                                     disabled:hover:bg-transparent">
+                                                            { isLoggingOut ? 'ログアウト中...' : 'ログアウト' }
                                                     </button>
                                             </nav>
                                        )}
@@ -276,14 +325,44 @@ function Header() {
 
                                                     {/* ログアウト */ }
                                                     <button type="button"
-                                                            disabled
+                                                            onClick={handleLogout}
+                                                            disabled={isLoggingOut || isLoading}
+                                                            aria-busy={isLoggingOut}
                                                             className="w-full rounded-lg px-3 py-3
                                                                        text-left text-sm font-medium text-green-800
-                                                                       disabled:cursor-not-allowed disabled:opacity-50">
-                                                            ログアウト
+                                                                       transition-colors hover:bg-green-50
+                                                                       focus-visible:outline-2
+                                                                       focus-visible:outline-green-700
+                                                                       disabled:cursor-not-allowed
+                                                                       disabled:opacity-50
+                                                                       disabled:hover:bg-transparent">
+                                                            { isLoggingOut ? 'ログアウト中...' : 'ログアウト'}
                                                     </button>
                                            </nav>
                                        )}
+                                       {/* 宿運営者のメニュー */}
+                                         {isOperator && (
+                                            <nav
+                                                aria-label="宿運営者のメニュー"
+                                                className="flex flex-col divide-y divide-green-100">
+                                             {/* ログアウト */}
+                                             <button
+                                                 type="button"
+                                                 onClick={handleLogout}
+                                                 disabled={isLoggingOut || isLoading}
+                                                 aria-busy={isLoggingOut}
+                                                 className="w-full rounded-lg px-3 py-3
+                                                            text-left text-sm font-medium text-green-800
+                                                            transition-colors hover:bg-green-50
+                                                            focus-visible:outline-2
+                                                            focus-visible:outline-green-700
+                                                            disabled:cursor-not-allowed
+                                                            disabled:opacity-50
+                                                            disabled:hover:bg-transparent" >
+                                                 {isLoggingOut ? 'ログアウト中...' : 'ログアウト'}
+                                             </button>
+                                          </nav>
+                                    )}
                                 </div>
             )}
             {/* 愛犬プロフィール案内モーダル */}
