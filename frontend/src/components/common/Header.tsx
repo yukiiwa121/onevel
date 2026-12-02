@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import DogProfileGuideModal from './DogprofileGuideModal'
@@ -7,6 +7,9 @@ function Header() {
     const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, } = useAuth()
     const isMember = user?.role === 'member'
     const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false)
+    const menuButtonRef = useRef<HTMLButtonElement>(null)
+    const menuRef = useRef<HTMLDivElement>(null)
+    const wasDogProfileGuideOpen = useRef(false)
     const [isDogProfileGuideOpen, setIsDogProfileGuideOpen] = useState<boolean>(false)
     const canOpenMenu = !isLoading && !authError && (!isAuthenticated || isMember || isAdmin)
     const isMenuVisible = isMenuOpen && canOpenMenu
@@ -29,6 +32,64 @@ function Header() {
         closeMenu()
         await refreshUser()
     }
+
+    useEffect(() => {
+        if (
+            wasDogProfileGuideOpen.current &&
+            !isDogProfileGuideOpen
+        ) {
+            menuButtonRef.current?.focus()
+        }
+
+        wasDogProfileGuideOpen.current =
+            isDogProfileGuideOpen
+     }, [isDogProfileGuideOpen])
+
+     useEffect(() => {
+        if (!isMenuVisible) return
+
+        const handleOutsideClick = (e: PointerEvent) => {
+            const target = e.target
+
+            if (!(target instanceof Node)) return
+            if (
+                menuRef.current?.contains(target) ||
+                menuButtonRef.current?.contains(target)
+            ) {
+                return
+            }
+            setIsMenuOpen(false)
+        }
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' ) {
+                e.preventDefault()
+                setIsMenuOpen(false)
+                menuButtonRef.current?.focus()
+            }
+        }
+        document.addEventListener(
+            'pointerdown',
+            handleOutsideClick
+        )
+
+        document.addEventListener(
+            'keydown',
+            handleKeyDown
+        )
+
+        return () => {
+            document.removeEventListener(
+                'pointerdown',
+                handleOutsideClick
+            )
+
+            document.removeEventListener(
+                'keydown',
+                handleKeyDown
+            )
+        }
+    }, [isMenuVisible])
 
     return (
         <header className="relative z-40 bg-white px-3 py-3 shadow-sm sm:px-5">
@@ -92,11 +153,13 @@ function Header() {
 
                  {/* メニューボタン */}
                  <button 
+                     ref={menuButtonRef}
                      type="button"
                      onClick={toggleMenu}
                      disabled={!canOpenMenu}
                      aria-label={isMenuVisible ? 'メニューを閉じる' : 'メニューを開く'}
                      aria-expanded={isMenuVisible}
+                     aria-controls={ isMenuVisible ? 'header-menu' : undefined }
                      className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 sm:px-3 text-green-800
                                transition-colors hover:bg-green-50 focus-visible:outline-2
                                focus-visible:outline-green-700 disabled:cursor-not-allowed
@@ -125,7 +188,9 @@ function Header() {
             </div>
             {/* 展開メニュー */}
             {isMenuVisible && (
-                <div className="absolute right-3 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)]
+                <div ref={menuRef}
+                     id="header-menu"
+                     className="absolute right-3 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)]
                                 rounded-xl border border-green-100 bg-white p-4 shadow-lg
                                 sm:right-5 sm:max-w-[calc(100vw-2.5rem)]">
                                      {/* 未ログイン時のメニュー */ }

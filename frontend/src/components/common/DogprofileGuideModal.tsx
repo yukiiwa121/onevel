@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
+import { Link } from 'react-router'
 
 type DogProfileGuideModalProps = {
     isOpen: boolean
@@ -168,15 +169,15 @@ function DogProfileGuideModal({
                      </button>
                     
                      {/* ログイン */}
-                     <button type="button"
-                             disabled
-                             className="w-full rounded-lg border border-green-700
-                                   px-4 py-3 font-semibold text-green-700
-                                   transition-colors hover:bg-green-50
-                                   disabled:cursor-not-allowed
-                                   disabled:opacity-50">
+                     <Link to="/login"
+                           onClick={onClose}
+                           className="block w-full rounded-lg border border-green-700
+                                      px-4 py-3 text-center font-semibold text-green-700
+                                      transition-colors hover:bg-green-50
+                                      focus-visible:outline-2
+                                      focus-visible:outline-green-700">
                                 ログインする
-                     </button>
+                     </Link>
                     
                      {/* 閉じる */}
                      <button type="button"
