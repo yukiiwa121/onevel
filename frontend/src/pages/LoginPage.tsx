@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router'
+import Header from '../components/common/Header'
 import { useAuth } from '../hooks/useAuth'
 
 function LoginPage() {
@@ -48,17 +48,7 @@ function LoginPage() {
         <div className="flex min-h-screen flex-col bg-green-50">
 
             {/* ヘッダー */}
-            <header className="border-b border-green-100 bg-white px-6 py-4">
-              <div className="mx-auto flex max-w-7xl items-center justify-between">
-                  <Link to="/" className="text-2xl font-bold text-green-800">
-                      OneVel
-                  </Link>
-
-                  <Link to="/" className="text-sm text-green-700 hover:underline">
-                     トップページへ
-                  </Link>
-              </div>
-            </header>
+            <Header />
 
             {/* メイン */}
             <main className="flex flex-1 items-center justify-center px-4 py-12">

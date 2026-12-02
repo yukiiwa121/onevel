@@ -4,6 +4,7 @@ import { hotels } from '../data/hotels'
 import HotelCard from '../components/hotels/HotelCard'
 import { useEffect, useMemo, useState } from 'react'
 import SearchSidebar from '../components/hotels/SearchSidebar'
+import Header from '../components/common/Header'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
@@ -43,11 +44,7 @@ function SearchResultsPage() {
 
     return (
         <div className="min-h-screen bg-green-50">
-            <header className="bg-white px-5 py-3 shadow-sm">
-                <Link to="/" className="text-2xl font-bold text-green-800">
-                 OneVel
-                </Link>
-            </header>
+            <Header />
 
             <main className="mx-auto max-w-7xl px-6 py-12">
                 <h1 className="mb-3 text-3xl font-bold text-green-800">
