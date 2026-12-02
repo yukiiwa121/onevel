@@ -1,11 +1,37 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
+import DogProfileGuideModal from './DogprofileGuideModal'
 
 function Header() {
-    const { user, isAuthenticated, isAdmin, isLoading, authError, } = useAuth()
+    const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, } = useAuth()
+    const isMember = user?.role === 'member'
+    const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false)
+    const [isDogProfileGuideOpen, setIsDogProfileGuideOpen] = useState<boolean>(false)
+    const canOpenMenu = !isLoading && !authError && (!isAuthenticated || isMember || isAdmin)
+    const isMenuVisible = isMenuOpen && canOpenMenu
+    const toggleMenu = () => {
+        setIsMenuOpen((prev) => !prev)
+    }
+    const closeMenu = () => {
+        setIsMenuOpen(false)
+    }
+    const openDogProfileGuide = () => {
+        closeMenu()
+        setIsDogProfileGuideOpen(true)
+    }
+    const closeDogProfileGuide = () => {
+        setIsDogProfileGuideOpen(false)
+    }
+    const handleRetryAuth = async () => {
+        if (isLoading) return
+
+        closeMenu()
+        await refreshUser()
+    }
 
     return (
-        <header className="relative z-40 bg-white px-5 py-3 shadow-sm">
+        <header className="relative z-40 bg-white px-3 py-3 shadow-sm sm:px-5">
             <div className="flex items-center justify-between gap-3">
 
                 {/* OneVelのロゴ */}
@@ -14,29 +40,67 @@ function Header() {
                 </Link>
 
                 {/* ヘッダー右側 */}
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 items-center gap-2 sm:gap-3">
 
                     {/* 認証情報 */}
                     {isLoading ? (
-                        <span>認証状態を確認中...</span>
+                        <div role="status"
+                             className="flex min-w-0 items-center gap-2 text-sm text-gray-500">
+                         <span aria-hidden="true"
+                              className="h-4 w-4 shrink-0 animate-spin rounded-full
+                                         border-2 border-green-200 border-t-green-700"/>
+                         <span className="truncate">確認中...</span>
+                        </div>
                     ) : authError ? (
-                        <span>認証確認エラー</span>
-                    ) : isAuthenticated ? (
-                        <span>
-                            {isAdmin && '管理者' }
-                            {user?.name}
-                        </span>
-                    ) : (
-                        <span>未ログイン</span>
-                    )}
+                        <div className="flex min-w-0 flex-col items-end gap-1">
+                            {/* エラーメッセージ */}
+                            <span role="alert" className="text-xs font-medium text-red-700">
+                                認証確認エラー
+                            </span>
+
+                            {/* 再試行ボタン */}
+                            <button type="button" onClick={handleRetryAuth}
+                                    disabled={isLoading}
+                                    className="rounded-md border border-green-300
+                                               px-2 py-1 text-xs font-medium
+                                               text-green-800 transition-colors
+                                               hover:bg-green-50
+                                               focus-visible:outline-2
+                                               focus-visible:outline-green-700
+                                               disabled:cursor-not-allowed
+                                               disabled:opacity-50">
+                                    再試行
+                                </button>
+                        </div>
+                    ) : isAuthenticated && user? (
+                        <div className="flex min-w-0 items-center gap-2">
+                            {/* 管理者ラベル */}
+                             {isAdmin && (
+                                <span className="shrink-0 whitespace-nowrap rounded-md
+                                                 bg-green-100 px-2 py-1 text-xs
+                                                 font-medium text-green-800">
+                                    管理者
+                                </span>)}
+                            {/* ユーザー名 */ }
+                            <span title={user.name}
+                                  className="min-w-0 max-w-24 truncate text-sm font-medium 
+                                             text-green-800 sm:max-w-40 lg:max-w-56">
+                             {user.name}
+                            </span>
+                        </div>
+                    ) : null }
 
                  {/* メニューボタン */}
                  <button 
                      type="button"
-                     aria-label="メニューを開く"
-                     className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-3 py-2 text-green-800
+                     onClick={toggleMenu}
+                     disabled={!canOpenMenu}
+                     aria-label={isMenuVisible ? 'メニューを閉じる' : 'メニューを開く'}
+                     aria-expanded={isMenuVisible}
+                     className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 sm:px-3 text-green-800
                                transition-colors hover:bg-green-50 focus-visible:outline-2
-                               focus-visible:outline-green-700">
+                               focus-visible:outline-green-700 disabled:cursor-not-allowed
+                               disabled:opacity-50 disabled:hover:bg-transparent">
                        <svg
                          xmlns="http://www.w3.org/2000/svg"
                          className="h-7 w-7"
@@ -46,16 +110,121 @@ function Header() {
                          strokeWidth={2}
                          strokeLinecap="round"
                          aria-hidden="true">
-                            <path d="M4 6h16M4 12h16M4 18h16" />
+                            {isMenuVisible ? (
+                                <path d="M6 6l12 12M18 6L6 18" />
+                            ) : (
+                                <path d="M4 6h16M4 12h16M4 18h16" />
+                            )}
                         </svg>
 
                         <span className="text-xs font-medium">
-                            メニュー
+                            {isMenuVisible ? '閉じる' : 'メニュー'}
                         </span>
                  </button>
                 </div>
-
             </div>
+            {/* 展開メニュー */}
+            {isMenuVisible && (
+                <div className="absolute right-3 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)]
+                                rounded-xl border border-green-100 bg-white p-4 shadow-lg
+                                sm:right-5 sm:max-w-[calc(100vw-2.5rem)]">
+                                     {/* 未ログイン時のメニュー */ }
+                                       {!isAuthenticated && (
+                                         <nav aria-label="未ログイン時のメニュー"
+                                             className="flex flex-col divide-y divide-green-100">
+                                             
+                                             {/* 愛犬プロフィール */}
+                                              <button type="button"
+                                                      onClick={openDogProfileGuide}
+                                                      className="w-full rounded-lg px-3 py-3
+                                                                 text-left text-sm font-medium text-green-800
+                                                                 transition-colors hover:bg-green-50
+                                                                 focus-visible:outline-2
+                                                                 focus-visible:outline-green-700">
+                                                          愛犬プロフィール
+                                                </button>
+
+                                             {/* 新規会員登録 */}
+                                              <button type="button"
+                                                      disabled
+                                                      className="w-full rounded-lg px-3 py-3
+                                                                  text-left text-sm font-medium text-green-800
+                                                                  disabled:cursor-not-allowed disabled:opacity-50">
+                                                            新規会員登録
+                                              </button>
+
+                                              {/* ログイン */}
+                                                <Link to="/login" onClick={closeMenu}
+                                                      className="block rounded-lg px-3 py-3
+                                                                 text-sm font-medium text-green-800
+                                                                 transition-colors hover:bg-green-50">
+                                                            ログイン
+                                                </Link>                
+                                         </nav>
+                                       )}
+
+                                     {/* 一般会員のメニュー */}
+                                       {isMember && (
+                                         <nav aria-label="一般会員のメニュー"
+                                              className="flex flex-col divide-y divide-green-100">
+                                                {/* 愛犬プロフィール */ }
+                                                   <button type="button"
+                                                           disabled
+                                                           className="w-full rounded-lg px-3 py-3
+                                                                      text-left text-sm font-medium text-green-800
+                                                                      disabled:cursor-not-allowed disabled:opacity-50">
+                                                                    愛犬プロフィール
+                                                    </button>
+                                                {/* ログアウト */ }
+                                                  <button type="button"
+                                                          disabled
+                                                          className="w-full rounded-lg px-3 py-3
+                                                                     text-left text-sm font-medium text-green-800
+                                                                      disabled:cursor-not-allowed disabled:opacity-50">
+                                                                    ログアウト
+                                                    </button>
+                                            </nav>
+                                       )}
+                                     
+                                     {/* 管理者のメニュー */ }
+                                       {isAdmin && (
+                                           <nav aria-label="管理者メニュー"
+                                                className="flex flex-col divide-y divide-green-100">
+                                                    {/* 管理者ダッシュボード */ }
+                                                    <button type="button"
+                                                            disabled
+                                                            className="w-full rounded-lg px-3 py-3
+                                                                       text-left text-sm font-medium text-green-800
+                                                                       disabled:cursor-not-allowed disabled:opacity-50">
+
+                                                            管理者ダッシュボード
+                                                    </button>
+
+                                                    {/* 宿新規登録 */}
+                                                    <button type="button"
+                                                            disabled
+                                                            className="w-full rounded-lg px-3 py-3
+                                                                       text-left text-sm font-medium text-green-800
+                                                                       disabled:cursor-not-allowed disabled:opacity-50">
+                                                            宿新規登録
+                                                    </button>
+
+                                                    {/* ログアウト */ }
+                                                    <button type="button"
+                                                            disabled
+                                                            className="w-full rounded-lg px-3 py-3
+                                                                       text-left text-sm font-medium text-green-800
+                                                                       disabled:cursor-not-allowed disabled:opacity-50">
+                                                            ログアウト
+                                                    </button>
+                                           </nav>
+                                       )}
+                                </div>
+            )}
+            {/* 愛犬プロフィール案内モーダル */}
+             <DogProfileGuideModal
+                isOpen={isDogProfileGuideOpen}
+                onClose={closeDogProfileGuide} />
         </header>
     )
 }
