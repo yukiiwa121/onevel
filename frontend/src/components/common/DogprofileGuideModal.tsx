@@ -125,8 +125,7 @@ function DogProfileGuideModal({
                      {/* 説明文 */}
                       <p id="dog-profile-guide-description"
                          className="mt-3 text-sm leading-relaxed text-gray-600">
-                          愛犬のことを記録して、
-                          一緒に過ごす旅をもっと楽しく。
+                          愛犬のことを記録して一緒に過ごす旅をもっと楽しく
                       </p>
                  </div>
 
