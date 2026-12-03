@@ -13,6 +13,9 @@ function DashboardPage() {
     const [errorMessage, setErrorMessage] =
             useState<string | null>(null)
     
+    const [retryCount, setRetryCount] =
+            useState<number>(0)
+    
     useEffect(() => {
         const controller = new AbortController()
         const fetchDashboard = async () => {
@@ -42,7 +45,18 @@ function DashboardPage() {
         return () => {
             controller.abort()
         }
-    }, [])
+    }, [retryCount])
+
+    //管理者ダッシュボードAPIの再試行
+    const handleRetry = () => {
+        if (isLoading) {
+            return
+        }
+        setErrorMessage(null)
+        setDashboard(null)
+        setIsLoading(true)
+        setRetryCount((prev) => prev + 1)
+    }
 
     return (
         <div className="flex min-h-svh flex-col bg-green-50">
@@ -97,9 +111,62 @@ function DashboardPage() {
                     )}
 
                     {!isLoading && errorMessage && (
-                        <p className="mb-4 text-red-600" role="alert">
-                            {errorMessage}
-                        </p>
+                        <div className="flex min-h-[200px] flex-col items-center justify-center px-4 py-8 text-center">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="mb-4 h-12 w-12 text-red-500"
+                                aria-hidden="true">
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="M12 8v4" />
+                                <path d="M12 16h.01" />
+                            </svg>
+
+                            <h3 className="mb-2 text-lg font-bold text-gray-800">
+                                情報を取得できませんでした
+                            </h3>
+
+                            <p
+                                className="mb-2 text-sm text-red-600"
+                                role="alert">
+                                {errorMessage}
+                            </p>
+
+                            <p className="mb-6 text-sm text-gray-600">
+                                通信環境をご確認のうえ、再試行してください
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={handleRetry}
+                                disabled={isLoading}
+                                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-green-700 px-6 py-3 
+                                           font-medium text-white transition-colors hover:bg-green-800 focus-visible:outline-2 
+                                           focus-visible:outline-offset-2 focus-visible:outline-green-700 disabled:cursor-not-allowed 
+                                           disabled:opacity-50 sm:w-auto">
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="h-5 w-5"
+                                    aria-hidden="true">
+                                    <path d="M20 7v5h-5" />
+                                    <path d="M4 17v-5h5" />
+                                    <path d="M6 8a7 7 0 0 1 12-2l2 6" />
+                                    <path d="M18 16a7 7 0 0 1-12 2l-2-6" />
+                                </svg>
+                             再試行
+                            </button>
+                        </div>
                     )}
 
                     {!isLoading && !errorMessage && dashboard && (
