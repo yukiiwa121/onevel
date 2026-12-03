@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Header from '../../components/common/Header'
-import { getAdminDashboard, AdminApiError, } from '../../api/admin'
+import { getAdminDashboard, AdminApiError } from '../../api/admin'
 import type { AdminDashboardResponse } from '../../types/admin'
-import { useAuth }from '../../hooks/useAuth'
+import { useAuth } from '../../hooks/useAuth'
 
 function DashboardPage() {
     const { refreshUser } = useAuth()
@@ -24,6 +24,8 @@ function DashboardPage() {
     const isUnauthorized = errorStatus === 401
     const isForbidden = errorStatus === 403
     const isAuthError = isUnauthorized || isForbidden
+
+    const canShowManagement = !isLoading && !errorMessage && dashboard !== null
     
     useEffect(() => {
         const controller = new AbortController()
@@ -77,7 +79,7 @@ function DashboardPage() {
         }
     }, [retryCount])
 
-    //管理者ダッシュボードAPIの再試行
+    // 管理者ダッシュボードAPIの再試行
     const handleRetry = () => {
         if (isLoading || isAuthError) {
             return
@@ -89,7 +91,7 @@ function DashboardPage() {
         setRetryCount((prev) => prev + 1)
     }
 
-    //認証状態・管理者権限の再確認
+    // 認証状態・管理者権限の再確認
     const handleAuthRetry = async () => {
         if (isLoading || !isAuthError) {
             return
@@ -101,18 +103,19 @@ function DashboardPage() {
         <div className="flex min-h-svh flex-col bg-green-50">
             <Header />
 
-            <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12">
+            { /* 管理者ダッシュボード */}
+
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8
+                             sm:px-6 lg:px-8 lg:py-12">
+
                 {/* ページタイトル */}
-                <h1 className="mb-4 text-3xl font-bold text-green-800">
+                <h1 className="mb-6 text-2xl font-bold text-green-800 sm:text-3xl">
                     管理者ダッシュボード
                 </h1>
 
-                <p className="mb-8 text-gray-600">
-                    OneVelの宿泊施設や各種情報を管理するページ
-                </p>
-
                 {/* 管理者専用ページの表示 */}
-                <section className="rounded-xl bg-white p-6 shadow-sm">
+                <section className="mb-6 rounded-xl bg-white p-4 shadow-sm sm:p-6"
+                         aria-label="管理者権限の確認">
                     <div className="mb-4 flex items-center gap-3">
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -169,7 +172,7 @@ function DashboardPage() {
                             <h3 className="mb-2 text-lg font-bold text-gray-800">
                                 {isUnauthorized 
                                     ? 'ログイン状態を確認できませんでした'
-                                    :isForbidden
+                                    : isForbidden
                                         ? '管理者権限を確認できませんでした'
                                         : '情報を取得できませんでした' }                             
                             </h3>
@@ -221,20 +224,169 @@ function DashboardPage() {
                     )}
 
                     {!isLoading && !errorMessage && dashboard && (
-                        <p className="mb-4 text-green-700" role="status">
-                            {dashboard.message}
-                        </p>
-                    )}
+                        <div className="flex items-center gap-3" role="status">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-6 w-6 shrink-0 text-green-700"
+                                aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="m9 12 2 2 4-4" />
+                            </svg>
 
-                    <div className="border-t border-gray-200 pt-4">
-                        <p className="text-sm text-gray-500">
-                            宿泊施設の管理機能は今後追加
-                        </p>
-                    </div>
+                            <div>
+                                <p className="font-medium text-green-800">
+                                    管理者権限を確認済み
+                                </p>
+                                <p className="mt-1 text-sm text-gray-600">
+                                     {dashboard.message}
+                                </p>
+                            </div>                          
+                        </div>
+                    )}
                 </section>
+
+                {/* 宿泊施設管理メニュー */}
+                {canShowManagement && (
+                    <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+
+                        {/* 登録済み宿泊施設数 */}
+                        <section className="rounded-xl bg-white p-6 shadow-sm">
+                            <div className="mb-4 flex items-center gap-3">
+                                <div className="rounded-lg bg-green-100 p-3">
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-6 w-6 text-green-700"
+                                        aria-hidden="true">
+                                            <path d="M3 21h18" />
+                                            <path d="M5 21V7l8-4v18" />
+                                            <path d="M13 9h6v12" />
+                                            <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+                                            <path d="M16 12v.01M16 15v.01M16 18v.01" />
+                                    </svg>
+                                </div>
+
+                                <h2 className="font-bold text-gray-800">
+                                    登録済み宿泊施設
+                                </h2>
+                            </div>
+
+                            <p className="mb-2 text-3xl font-bold text-green-800">
+                                —
+                                <span className="ml-2 text-base font-normal">
+                                    件
+                                </span>
+                            </p>
+
+                            <p className="text-sm text-gray-500">
+                                宿管理機能の実装後に表示
+                            </p>
+                        </section>
+
+                        {/* 宿の新規登録 */}
+                        <section className="flex flex-col rounded-xl bg-white p-6 shadow-sm">
+                            <div className="mb-4 flex items-center gap-3">
+                                <div className="rounded-lg bg-green-100 p-3">
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-6 w-6 text-green-700"
+                                        aria-hidden="true">
+                                            <circle cx="12" cy="12" r="10" />
+                                            <path d="M12 8v8M8 12h8" />
+                                    </svg>
+                                </div>
+
+                                <h2 className="font-bold text-gray-800">
+                                    宿の新規登録
+                                </h2>
+                            </div>
+
+                            <button
+                                type="button"
+                                disabled
+                                className="mt-auto w-full cursor-not-allowed rounded-lg
+                                        bg-gray-100 px-6 py-3 font-medium
+                                        text-gray-500">
+                                新規登録（準備中）
+                            </button>
+                        </section>
+                    </div>
+                )}
+
+                        {/* 登録済み宿泊施設一覧 */}
+                        {canShowManagement && (
+                            <section className="w-full rounded-xl bg-white p-4 shadow-sm sm:p-6">
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                    <h2 className="text-xl font-bold text-green-800">
+                                        登録済み宿泊施設一覧
+                                    </h2>
+
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-6 w-6 shrink-0 text-green-700"
+                                        aria-hidden="true" >
+                                            <path d="M8 6h13M8 12h13M8 18h13" />
+                                            <path d="M3 6h.01M3 12h.01M3 18h.01" />
+                                    </svg>
+                                </div>
+
+                                <div className="flex min-h-[240px] flex-col items-center
+                                                justify-center border-t border-gray-200
+                                                px-4 py-10 text-center">
+
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.5"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="mb-4 h-14 w-14 text-gray-400"
+                                        aria-hidden="true">
+                                            <path d="M3 21h18" />
+                                            <path d="M5 21V7l8-4v18" />
+                                            <path d="M13 9h6v12" />
+                                            <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+                                            <path d="M16 12v.01M16 15v.01M16 18v.01" />
+                                    </svg>
+
+                                    <h3 className="mb-2 font-medium text-gray-700">
+                                        宿泊施設管理機能は準備中です
+                                    </h3>
+
+                                    <p className="text-sm text-gray-500">
+                                        機能実装後、登録済みの宿泊施設が表示されます
+                                    </p>
+                                </div>
+                            </section>
+                        )}
             </main>
         </div>
-    )
+        )
 }
 
 export default DashboardPage
