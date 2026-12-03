@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import Header from '../../components/common/Header'
-import { getAdminDashboard } from '../../api/admin'
+import { getAdminDashboard, AdminApiError, } from '../../api/admin'
 import type { AdminDashboardResponse } from '../../types/admin'
+import { useAuth }from '../../hooks/useAuth'
 
 function DashboardPage() {
+    const { refreshUser } = useAuth()
     const [dashboard, setDashboard] =
             useState<AdminDashboardResponse | null>(null)
 
@@ -13,8 +15,15 @@ function DashboardPage() {
     const [errorMessage, setErrorMessage] =
             useState<string | null>(null)
     
+    const [errorStatus, setErrorStatus] =
+            useState<number | null>(null)
+    
     const [retryCount, setRetryCount] =
             useState<number>(0)
+    
+    const isUnauthorized = errorStatus === 401
+    const isForbidden = errorStatus === 403
+    const isAuthError = isUnauthorized || isForbidden
     
     useEffect(() => {
         const controller = new AbortController()
@@ -30,6 +39,27 @@ function DashboardPage() {
                 if (controller.signal.aborted) {
                     return
                 }
+                setDashboard(null)
+
+                if (error instanceof AdminApiError) {
+                    setErrorStatus(error.status)
+
+                    if (error.status === 401) {
+                        setErrorMessage(
+                            'セッションの有効期限が切れた可能性があります'
+                        )
+                    } else if (error.status === 403) {
+                        setErrorMessage(
+                            'この操作を行う権限がありません'
+                        )
+                    } else {
+                        setErrorMessage(error.message)
+                    }
+
+                    return
+                }
+                setErrorStatus(null)
+
                 setErrorMessage(
                     error instanceof Error ? error.message
                     : '管理者ダッシュボードの取得に失敗しました'
@@ -49,13 +79,22 @@ function DashboardPage() {
 
     //管理者ダッシュボードAPIの再試行
     const handleRetry = () => {
-        if (isLoading) {
+        if (isLoading || isAuthError) {
             return
         }
         setErrorMessage(null)
+        setErrorStatus(null)
         setDashboard(null)
         setIsLoading(true)
         setRetryCount((prev) => prev + 1)
+    }
+
+    //認証状態・管理者権限の再確認
+    const handleAuthRetry = async () => {
+        if (isLoading || !isAuthError) {
+            return
+        }
+        await refreshUser()
     }
 
     return (
@@ -128,7 +167,11 @@ function DashboardPage() {
                             </svg>
 
                             <h3 className="mb-2 text-lg font-bold text-gray-800">
-                                情報を取得できませんでした
+                                {isUnauthorized 
+                                    ? 'ログイン状態を確認できませんでした'
+                                    :isForbidden
+                                        ? '管理者権限を確認できませんでした'
+                                        : '情報を取得できませんでした' }                             
                             </h3>
 
                             <p
@@ -138,12 +181,20 @@ function DashboardPage() {
                             </p>
 
                             <p className="mb-6 text-sm text-gray-600">
-                                通信環境をご確認のうえ、再試行してください
+                                {isAuthError
+                                    ? '現在のログイン状態と権限を再確認してください'
+                                    : '通信環境をご確認のうえ、再試行してください'}
                             </p>
 
                             <button
                                 type="button"
-                                onClick={handleRetry}
+                                onClick={() => {
+                                    if (isAuthError) {
+                                        void handleAuthRetry()
+                                    } else {
+                                        handleRetry()
+                                    }
+                                }}
                                 disabled={isLoading}
                                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-green-700 px-6 py-3 
                                            font-medium text-white transition-colors hover:bg-green-800 focus-visible:outline-2 
@@ -164,7 +215,7 @@ function DashboardPage() {
                                     <path d="M6 8a7 7 0 0 1 12-2l2 6" />
                                     <path d="M18 16a7 7 0 0 1-12 2l-2-6" />
                                 </svg>
-                             再試行
+                             {isAuthError ? '認証状態を再確認' : '再試行' }
                             </button>
                         </div>
                     )}
