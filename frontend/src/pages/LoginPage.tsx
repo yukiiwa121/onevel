@@ -2,11 +2,11 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import Header from '../components/common/Header'
 import { useAuth } from '../hooks/useAuth'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 
 function LoginPage() {
     const navigate = useNavigate()
-    const { login, isLoading: isAuthLoading, isAuthenticated, } = useAuth()
+    const { login, user, isLoading: isAuthLoading, isAuthenticated, authError, refreshUser, } = useAuth()
     const [email, setEmail] = useState<string>('')
     const [password,setPassword] = useState<string>('')
     const [errorMessage, setErrorMessage] = useState<string>('')
@@ -14,7 +14,7 @@ function LoginPage() {
 
     const isFormValid =
             email.trim() !== '' && password !== ''
-    const isFormDisabled = isAuthLoading || isSubmitting || isAuthenticated
+    const isFormDisabled = isAuthLoading || isSubmitting || isAuthenticated || authError !== null
     
     // ログインフォーム送信処理
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -49,6 +49,56 @@ function LoginPage() {
         } finally {
             setIsSubmitting(false)
         }
+    }
+
+    //認証状態の確認中
+    if (isAuthLoading) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-green-50">
+                <div role="status" className="flex flex-col items-center gap-4">
+                    <div aria-hidden="true"
+                         className="h-10 w-10 animate-spin rounded-full border-4 
+                                    border-green-200 border-t-green-700" />
+
+                        <p className="text-sm text-gray-600">
+                            認証状態を確認中...
+                        </p>
+                </div>
+            </div>
+        )
+    }
+
+    // 認証状態の確認に失敗した場合
+    if (authError) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-green-50 px-4">
+                <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-md">
+
+                    <h1 className="mb-4 text-xl font-bold text-gray-800">
+                        認証状態を確認できませんでした
+                    </h1>
+
+                    <p role="alert" className="mb-6 text-sm text-red-600">
+                        {authError}
+                    </p>
+
+                    <button type="button"
+                            onClick={() => void refreshUser()}
+                            className="w-full rounded-lg bg-green-700 px-4 py-3 font-semibold
+                                       text-white hover:bg-green-800">
+                        再試行
+                    </button>
+                </div>
+            </div>
+        )
+    }
+
+    // ログイン済みユーザーのアクセス制限
+    if (isAuthenticated && user && !isSubmitting) {
+        if (user.role === 'admin') {
+            return <Navigate to="/admin/dashboard" replace />
+        }
+        return <Navigate to="/" replace />
     }
 
     return (
