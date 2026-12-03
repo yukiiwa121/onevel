@@ -13,6 +13,7 @@ export type AuthContextType = {
     isAdmin: boolean
     isLoading: boolean
     authError: string | null
+    hasLoggedOut: boolean
 
     login: (credentials: LoginCredentials) => Promise<LoginResponse>
     logout: () => Promise<void>

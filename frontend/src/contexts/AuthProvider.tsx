@@ -7,16 +7,23 @@ import type { AuthContextType } from './AuthContext'
 import type { AuthUser, LoginCredentials, LoginResponse, }from '../types/auth'
 import { login as loginApi, logout as logoutApi, getCurrentUser, } from '../api/auth'
 
+import { useNavigate, useLocation } from 'react-router'
+
 //AuthProviderのpropsの型定義
 type AuthProviderProps = {
     children: ReactNode
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
+    const navigate = useNavigate()
     //認証状態の管理
     const [user, setUser] = useState<AuthUser | null>(null)
     const [isLoading, setIsLoading] = useState<boolean>(true)
     const [authError, setAuthError] = useState<string | null>(null)
+    const [logoutLocationKey, setLogoutLocationKey] = useState<string | null>(null)
+    const location = useLocation()
+    const hasLoggedOut = logoutLocationKey !== null &&
+          logoutLocationKey === location.key
 
     //アプリ起動時のログイン状態確認
     useEffect(() => {
@@ -53,6 +60,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     //ログイン処理
     const login = async (credentials: LoginCredentials): Promise<LoginResponse> => {
         const data = await loginApi(credentials)
+
+        setLogoutLocationKey(null)
         setUser(data.user)
         setAuthError(null)
 
@@ -63,8 +72,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const logout = async (): Promise<void> => {
         await logoutApi()
 
+        setLogoutLocationKey(location.key)
         setUser(null)
         setAuthError(null)
+
+        navigate('/', { replace: true })
+
     }
 
     //ユーザー情報の再取得
@@ -92,6 +105,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         isAdmin: user?.role === 'admin',
         isLoading,
         authError,
+        hasLoggedOut,
         login,
         logout,
         refreshUser,

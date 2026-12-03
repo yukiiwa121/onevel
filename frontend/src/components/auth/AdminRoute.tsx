@@ -2,7 +2,7 @@ import { Navigate, Outlet } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 
 function AdminRoute() {
-    const { isLoading, authError, refreshUser, isAuthenticated, isAdmin, } = useAuth()
+    const { isLoading, authError, refreshUser, isAuthenticated, isAdmin, hasLoggedOut,} = useAuth()
     //認証状態の確認中
     if (isLoading) {
         return (
@@ -51,7 +51,7 @@ function AdminRoute() {
     }
     //未ログインの場合
     if (!isAuthenticated) {
-        return <Navigate to="/login" replace />
+        return ( <Navigate to={hasLoggedOut ? '/' : '/login' } replace /> )
     }
     //管理者権限がない場合
     if (!isAdmin) {

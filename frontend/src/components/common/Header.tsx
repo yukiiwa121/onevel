@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import DogProfileGuideModal from './DogprofileGuideModal'
 
 function Header() {
     const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, logout, } = useAuth()
-    const navigate = useNavigate()
     const isMember = user?.role === 'member'
     const isOperator = user?.role === 'operator'
     const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false)
@@ -54,7 +53,6 @@ function Header() {
         try {
             await logout()
             closeMenu()
-            navigate('/', { replace: true})
         } catch (error) {
             setLogoutError(
                 error instanceof Error ? error.message : 'ログアウトに失敗しました'
@@ -305,14 +303,14 @@ function Header() {
                                            <nav aria-label="管理者メニュー"
                                                 className="flex flex-col divide-y divide-green-100">
                                                     {/* 管理者ダッシュボード */ }
-                                                    <button type="button"
-                                                            disabled
-                                                            className="w-full rounded-lg px-3 py-3
-                                                                       text-left text-sm font-medium text-green-800
-                                                                       disabled:cursor-not-allowed disabled:opacity-50">
+                                                    < Link to="/admin/dashboard"
+                                                           onClick={closeMenu}
+                                                            className="block w-full px-4 py-3
+                                                                       text-left text-sm text-green-800
+                                                                       hover:bg-green-50">
 
                                                             管理者ダッシュボード
-                                                    </button>
+                                                    </Link>
 
                                                     {/* 宿新規登録 */}
                                                     <button type="button"
