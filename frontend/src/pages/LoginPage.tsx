@@ -2,12 +2,13 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import Header from '../components/common/Header'
 import { useAuth } from '../hooks/useAuth'
+import { useNavigate } from 'react-router'
 
 function LoginPage() {
+    const navigate = useNavigate()
     const { login, isLoading: isAuthLoading, isAuthenticated, } = useAuth()
     const [email, setEmail] = useState<string>('')
     const [password,setPassword] = useState<string>('')
-    const [successMessage, setSuccessMessage] = useState<string>('')
     const [errorMessage, setErrorMessage] = useState<string>('')
     const [isSubmitting,setIsSubmitting] = useState<boolean>(false)
 
@@ -19,9 +20,9 @@ function LoginPage() {
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault()
 
-        if (!isFormValid || isFormDisabled) return
+        if (!isFormValid || isFormDisabled) 
+            { return }
         
-        setSuccessMessage('')
         setErrorMessage('')
         setIsSubmitting(true)
 
@@ -30,8 +31,14 @@ function LoginPage() {
                 email: email.trim(),
                 password: password,
             })
-            setSuccessMessage(data.message)
+
             setPassword('')
+
+            if (data.user.role === 'admin') {
+                navigate('/admin/dashboard', { replace: true })
+            } else {
+                navigate('/', { replace: true })
+            }
         } catch (error) {
             if (error instanceof Error) {
                 setErrorMessage(error.message)
@@ -64,13 +71,6 @@ function LoginPage() {
                             OneVelへようこそ
                         </p>
                     </div>
-
-                    {/* ログイン成功メッセージ */}
-                    {successMessage && (
-                        <div role="status" className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-                            {successMessage}
-                        </div>
-                    )}
 
                     {/* ログインエラーメッセージ */}
                     {errorMessage && (
