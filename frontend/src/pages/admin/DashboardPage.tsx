@@ -1,6 +1,49 @@
+import { useEffect, useState } from 'react'
 import Header from '../../components/common/Header'
+import { getAdminDashboard } from '../../api/admin'
+import type { AdminDashboardResponse } from '../../types/admin'
 
 function DashboardPage() {
+    const [dashboard, setDashboard] =
+            useState<AdminDashboardResponse | null>(null)
+
+    const [isLoading, setIsLoading] =
+            useState<boolean>(true)
+
+    const [errorMessage, setErrorMessage] =
+            useState<string | null>(null)
+    
+    useEffect(() => {
+        const controller = new AbortController()
+        const fetchDashboard = async () => {
+            try {
+                const data = await getAdminDashboard(
+                    controller.signal
+                )
+                if (!controller.signal.aborted) {
+                    setDashboard(data)
+                }
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    return
+                }
+                setErrorMessage(
+                    error instanceof Error ? error.message
+                    : '管理者ダッシュボードの取得に失敗しました'
+                )
+            } finally {
+                if (!controller.signal.aborted) {
+                    setIsLoading(false)
+                }
+            }
+        }
+        void fetchDashboard()
+
+        return () => {
+            controller.abort()
+        }
+    }, [])
+
     return (
         <div className="flex min-h-svh flex-col bg-green-50">
             <Header />
@@ -37,9 +80,33 @@ function DashboardPage() {
                         </h2>
                     </div>
 
-                    <p className="mb-4 text-gray-600">
-                        管理者専用ページを表示中
-                    </p>
+                    {isLoading && (
+                        <div className="flex min-h-[200px] flex-col items-center justify-center px-4 py-8 text-center"
+                             role="status" aria-live="polite">
+                                <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4 border-green-200
+                                                border-t-green-700 motion-reduce:animate-none"
+                                                aria-hidden="true" />
+                             
+                          <p className="font-medium text-green-800">
+                             管理者ダッシュボードの情報を取得中...
+                          </p>
+                          <p className="mt-2 text-sm text-gray-600">
+                            しばらくお待ちください
+                          </p>
+                        </div>
+                    )}
+
+                    {!isLoading && errorMessage && (
+                        <p className="mb-4 text-red-600" role="alert">
+                            {errorMessage}
+                        </p>
+                    )}
+
+                    {!isLoading && !errorMessage && dashboard && (
+                        <p className="mb-4 text-green-700" role="status">
+                            {dashboard.message}
+                        </p>
+                    )}
 
                     <div className="border-t border-gray-200 pt-4">
                         <p className="text-sm text-gray-500">
