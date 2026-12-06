@@ -2,14 +2,18 @@ import { Link, useSearchParams } from 'react-router'
 import { experiences } from '../data/experiences'
 import { hotels } from '../data/hotels'
 import HotelCard from '../components/hotels/HotelCard'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import SearchSidebar from '../components/hotels/SearchSidebar'
+import Header from '../components/common/Header'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
 
     //URLからカテゴリーIDを取得
-    const experienceIds = searchParams.get('experiences') ?.split(',').filter(Boolean) ?? []
+    const experienceIds = useMemo(() => {
+         return searchParams.get('experiences') ?.split(',').filter(Boolean) ?? []
+      }, [searchParams])
+
     const toggleExperience = (id: string) => {
         setSelectedIds((prev) =>
           prev.includes(id) ? prev.filter((selectedId) => selectedId !== id) : [...prev, id]
@@ -28,7 +32,7 @@ function SearchResultsPage() {
     const [selectedIds, setSelectedIds] = useState<string[]>(experienceIds)
       useEffect(() => {
         setSelectedIds(experienceIds)
-      }, [searchParams])
+      }, [experienceIds])
     const selectedExperiences = experiences.filter((experience) =>
     experienceIds.includes(experience.id)
     )
@@ -40,11 +44,7 @@ function SearchResultsPage() {
 
     return (
         <div className="min-h-screen bg-green-50">
-            <header className="bg-white px-5 py-3 shadow-sm">
-                <Link to="/" className="text-2xl font-bold text-green-800">
-                 OneVel
-                </Link>
-            </header>
+            <Header />
 
             <main className="mx-auto max-w-7xl px-6 py-12">
                 <h1 className="mb-3 text-3xl font-bold text-green-800">

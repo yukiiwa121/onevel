@@ -11,4 +11,20 @@ Rails.application.routes.draw do
 
   # Defines the root path route ("/")
   # root "posts#index"
+
+  namespace :api do
+    namespace :v1 do
+      get "csrf" , to: "csrf#show"  
+
+      # 共通認証
+        post "login", to: "sessions#create"
+        get "me", to: "sessions#show"
+        delete "logout", to: "sessions#destroy"
+       # 管理者専用
+        namespace :admin do
+        get "dashboard", to: "dashboard#show"
+
+      end
+    end
+  end
 end

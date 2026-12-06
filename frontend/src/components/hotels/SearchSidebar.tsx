@@ -10,7 +10,7 @@ function SearchSidebar() {
                 絞込み検索
             </h2>
 
-            {/* 犬種　*/}
+            {/* 犬種 */}
             <div className="mb-6">
                 <label 
                        htmlFor="dogBreed"
