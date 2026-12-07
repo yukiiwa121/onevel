@@ -1,6 +1,9 @@
 class Hotel < ApplicationRecord
     belongs_to :prefecture
 
+    has_many :hotel_experiences, dependent: :destroy
+    has_many :experiences, through: :hotel_experiences
+
     validates :name, presence: true
     validates :address, presence: true
 
@@ -25,6 +28,6 @@ class Hotel < ApplicationRecord
               :published,
               inclusion: { in: [true, false] }
     
-              scope :published, -> { where(published: true) }
-              scope :unpublished, -> { where(published: false)}
+    scope :published, -> { where(published: true) }
+    scope :unpublished, -> { where(published: false)}
 end

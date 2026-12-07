@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_033734) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_041902) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -30,6 +30,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_033734) do
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_experiences_on_name", unique: true
     t.index ["slug"], name: "index_experiences_on_slug", unique: true
+  end
+
+  create_table "hotel_experiences", force: :cascade do |t|
+    t.bigint "hotel_id", null: false
+    t.bigint "experience_id", null: false
+    t.text "description", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["experience_id"], name: "index_hotel_experiences_on_experience_id"
+    t.index ["hotel_id", "experience_id"], name: "index_hotel_experiences_on_hotel_id_and_experience_id", unique: true
   end
 
   create_table "hotels", force: :cascade do |t|
@@ -85,5 +95,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_033734) do
     t.check_constraint "role = ANY (ARRAY[0, 1, 2])", name: "users_role_check"
   end
 
+  add_foreign_key "hotel_experiences", "experiences"
+  add_foreign_key "hotel_experiences", "hotels"
   add_foreign_key "hotels", "prefectures"
 end
