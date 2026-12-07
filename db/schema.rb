@@ -10,9 +10,36 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_26_062108) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_024941) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "dog_breeds", force: :cascade do |t|
+    t.string "name", null: false
+    t.integer "size", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_dog_breeds_on_name", unique: true
+    t.check_constraint "size = ANY (ARRAY[0, 1, 2, 3])", name: "dog_breeds_size_check"
+  end
+
+  create_table "experiences", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_experiences_on_name", unique: true
+    t.index ["slug"], name: "index_experiences_on_slug", unique: true
+  end
+
+  create_table "prefectures", force: :cascade do |t|
+    t.string "name", null: false
+    t.integer "region", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_prefectures_on_name", unique: true
+    t.check_constraint "region = ANY (ARRAY[0, 1, 2, 3, 4, 5, 6, 7])", name: "prefectures_region_check"
+  end
 
   create_table "users", force: :cascade do |t|
     t.string "name", null: false
