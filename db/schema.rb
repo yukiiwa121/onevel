@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_041902) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_074100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -30,6 +30,20 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_041902) do
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_experiences_on_name", unique: true
     t.index ["slug"], name: "index_experiences_on_slug", unique: true
+  end
+
+  create_table "hotel_dog_acceptances", force: :cascade do |t|
+    t.bigint "hotel_id", null: false
+    t.bigint "dog_breed_id", null: false
+    t.integer "max_dogs"
+    t.boolean "accepted", null: false
+    t.text "weight_limit"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dog_breed_id"], name: "index_hotel_dog_acceptances_on_dog_breed_id"
+    t.index ["hotel_id", "dog_breed_id"], name: "index_hotel_dog_acceptances_on_hotel_id_and_dog_breed_id", unique: true
+    t.check_constraint "max_dogs >= 1", name: "hotel_dog_acceptances_max_dogs_check"
   end
 
   create_table "hotel_experiences", force: :cascade do |t|
@@ -95,6 +109,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_041902) do
     t.check_constraint "role = ANY (ARRAY[0, 1, 2])", name: "users_role_check"
   end
 
+  add_foreign_key "hotel_dog_acceptances", "dog_breeds"
+  add_foreign_key "hotel_dog_acceptances", "hotels"
   add_foreign_key "hotel_experiences", "experiences"
   add_foreign_key "hotel_experiences", "hotels"
   add_foreign_key "hotels", "prefectures"

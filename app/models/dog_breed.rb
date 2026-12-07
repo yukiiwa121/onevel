@@ -1,4 +1,6 @@
 class DogBreed < ApplicationRecord
+    has_many :hotel_dog_acceptances, dependent: :restrict_with_error
+    
     enum :size, {
         small: 0,
         medium: 1,
