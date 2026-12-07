@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_024941) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_033734) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -32,6 +32,39 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_024941) do
     t.index ["slug"], name: "index_experiences_on_slug", unique: true
   end
 
+  create_table "hotels", force: :cascade do |t|
+    t.bigint "prefecture_id", null: false
+    t.string "name", null: false
+    t.text "description"
+    t.string "address", null: false
+    t.string "phone"
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.text "price_summary"
+    t.text "dog_additional_fee"
+    t.string "check_in"
+    t.string "check_out"
+    t.text "dog_stay_conditions"
+    t.boolean "accepts_small_dogs", default: false, null: false
+    t.boolean "accepts_medium_dogs", default: false, null: false
+    t.boolean "accepts_large_dogs", default: false, null: false
+    t.boolean "accepts_giant_dogs", default: false, null: false
+    t.text "facilities"
+    t.text "amenities"
+    t.text "parking_info"
+    t.text "access_info"
+    t.text "dog_facilities"
+    t.text "dog_amenities"
+    t.boolean "published", default: false, null: false
+    t.string "reservation_url"
+    t.string "website_url"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["prefecture_id"], name: "index_hotels_on_prefecture_id"
+    t.check_constraint "latitude >= '-90'::integer::numeric AND latitude <= 90::numeric", name: "hotels_latitude_check"
+    t.check_constraint "longitude >= '-180'::integer::numeric AND longitude <= 180::numeric", name: "hotels_longitude_check"
+  end
+
   create_table "prefectures", force: :cascade do |t|
     t.string "name", null: false
     t.integer "region", null: false
@@ -51,4 +84,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_024941) do
     t.index ["email"], name: "index_users_on_email", unique: true
     t.check_constraint "role = ANY (ARRAY[0, 1, 2])", name: "users_role_check"
   end
+
+  add_foreign_key "hotels", "prefectures"
 end

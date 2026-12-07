@@ -1,4 +1,6 @@
 class Prefecture < ApplicationRecord
+    has_many :hotels, dependent: :restrict_with_error
+    
     enum :region, {
         hokkaido: 0,
         tohoku: 1,
@@ -11,4 +13,5 @@ class Prefecture < ApplicationRecord
     }, validate: true, prefix: true
 
     validates :name, presence: true, uniqueness: true
+
 end
