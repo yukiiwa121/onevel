@@ -5,6 +5,7 @@ class Hotel < ApplicationRecord
     has_many :experiences, through: :hotel_experiences
     has_many :hotel_dog_acceptances, dependent: :destroy
     has_many :hotel_faqs, dependent: :destroy
+    has_many :hotel_images, dependent: :destroy
 
     validates :name, presence: true
     validates :address, presence: true

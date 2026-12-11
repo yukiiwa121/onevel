@@ -1,2 +1,65 @@
 class HotelImage < ApplicationRecord
+    MAX_IMAGES = 10
+    MAX_FILE_SIZE = 5.megabytes
+    ALLOWED_CONTENT_TYPES = %w[
+      image/jpeg
+      image/png
+      image/webp
+    ].freeze
+
+    belongs_to :hotel
+    belongs_to :experience, optional: true
+
+    has_one_attached :image
+
+    validates :sort_order, numericality: {
+        only_integer: true,
+        greater_than_or_equal_to: 1}
+    
+    validates :is_primary, inclusion: { in: [true, false] }
+
+    validates :hotel_id,
+               uniqueness: {
+                    conditions: -> { where(is_primary: true) },
+                    message: "メイン画像はすでに登録されています"},
+                    if: :is_primary?
+
+    validate :validate_image
+    validate :validate_image_count
+    validate :validate_experience
+
+    private
+
+    def validate_image
+        unless image.attached?
+            errors.add(:image, "を添付してください" )
+            return
+        end
+
+        unless ALLOWED_CONTENT_TYPES.include?(image.content_type)
+         errors.add(:image, "JPEG・PNG・WebP形式で登録してください")
+        end
+
+        if image.byte_size > MAX_FILE_SIZE
+          errors.add(:image, "ファイル容量は5MB以下にしてください" )
+        end
+    end
+
+    def validate_image_count
+        return unless hotel
+
+        existing_images = hotel.hotel_images.where.not(id: id)
+
+        if existing_images.count >= MAX_IMAGES
+            errors.add(:base, "画像は１宿につき最大１０枚まで登録できます")
+        end
+    end
+
+    def validate_experience
+        return if experience_id.nil? || hotel.nil?
+
+        unless hotel.hotel_experiences.exists?(experience_id: experience_id)
+            errors.add(:experience, "は宿に登録されているカテゴリーから選択してください")
+        end
+    end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_11_010902) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_11_011848) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -95,6 +95,20 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_010902) do
     t.check_constraint "sort_order >= 1", name: "hotel_faqs_sort_order_check"
   end
 
+  create_table "hotel_images", force: :cascade do |t|
+    t.bigint "hotel_id", null: false
+    t.bigint "experience_id"
+    t.text "caption"
+    t.integer "sort_order", default: 1, null: false
+    t.boolean "is_primary", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["experience_id"], name: "index_hotel_images_on_experience_id"
+    t.index ["hotel_id", "sort_order"], name: "index_hotel_images_on_hotel_id_and_sort_order"
+    t.index ["hotel_id"], name: "index_hotel_images_on_primary_hotel", unique: true, where: "(is_primary = true)"
+    t.check_constraint "sort_order >= 1", name: "hotel_images_sort_order_check"
+  end
+
   create_table "hotels", force: :cascade do |t|
     t.bigint "prefecture_id", null: false
     t.string "name", null: false
@@ -155,5 +169,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_010902) do
   add_foreign_key "hotel_experiences", "experiences"
   add_foreign_key "hotel_experiences", "hotels"
   add_foreign_key "hotel_faqs", "hotels"
+  add_foreign_key "hotel_images", "experiences"
+  add_foreign_key "hotel_images", "hotels"
   add_foreign_key "hotels", "prefectures"
 end
