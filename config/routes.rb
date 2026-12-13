@@ -29,6 +29,7 @@ Rails.application.routes.draw do
       # 管理者専用
         namespace :admin do
         get "dashboard", to: "dashboard#show"
+        resources :hotels, only: [:create]
 
       end
     end

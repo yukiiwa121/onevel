@@ -8,7 +8,7 @@ class ApplicationController < ActionController::Base
 
   rescue_from ActionController::InvalidAuthenticityToken do
     render json: { error: "CSRFトークンが無効です" },
-           status: :unprocessable_entity
+           status: :unprocessable_content
   end
 
   rescue_from Pundit::NotAuthorizedError do
