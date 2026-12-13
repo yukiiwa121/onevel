@@ -40,6 +40,20 @@ RSpec.describe "Admin Hotels API", type: :request do
     )
   end
 
+  let(:dog_run) do
+    Experience.create!(
+      name: "ドッグラン・アジリティ",
+      slug: "dog-run"
+    )
+  end
+
+  let(:walking) do
+    Experience.create!(
+      name: "森林散策・ウォーキング",
+      slug: "walking"
+    )
+  end
+
   let(:valid_params) do
     {
       hotel: {
@@ -299,6 +313,218 @@ RSpec.describe "Admin Hotels API", type: :request do
         }.to change(Hotel, :count).by(1)
 
         expect(response).to have_http_status(:created)
+      end
+    end
+    context "体験カテゴリーを登録する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "複数の体験カテゴリーと選択理由を登録できる" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: dog_run.id,
+            description: "広いドッグランを併設しています"
+          },
+          "1" => {
+            experience_id: walking.id,
+            description: "宿の周辺に森林散策コースがあります"
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelExperience, :count).by(2)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.experiences).to contain_exactly(
+          dog_run,
+          walking
+        )
+
+        expect(
+          hotel.hotel_experiences.find_by!(
+            experience_id: dog_run.id
+          ).description
+        ).to eq("広いドッグランを併設しています")
+
+        expect(
+          hotel.hotel_experiences.find_by!(
+            experience_id: walking.id
+          ).description
+        ).to eq("宿の周辺に森林散策コースがあります")
+      end
+
+      it "体験カテゴリーが未選択でも非公開で登録できる" do
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be false
+        expect(hotel.hotel_experiences).to be_empty
+      end
+
+      it "選択理由が空欄の場合は登録できない" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: dog_run.id,
+            description: ""
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_experiences.0.description"
+          )
+        )
+      end
+
+      it "存在しない体験カテゴリーIDでは登録できない" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: -1,
+            description: "体験カテゴリーの選択理由"
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_experiences.0.experience"
+          )
+        )
+      end
+
+      it "同じ体験カテゴリーを重複して登録できない" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: dog_run.id,
+            description: "広いドッグランがあります"
+          },
+          "1" => {
+            experience_id: dog_run.id,
+            description: "アジリティ設備があります"
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_experiences.1.experience_id"
+          )
+        )
+      end
+
+      it "不正な送信形式では登録できない" do
+        valid_params[:hotel][:hotel_experiences] = [
+          {
+            experience_id: dog_run.id,
+            description: "広いドッグランがあります"
+          }
+        ]
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "不正なインデックスでは登録できない" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "invalid" => {
+            experience_id: dog_run.id,
+            description: "広いドッグランがあります"
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "2件目の登録に失敗した場合はすべてロールバックされる" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: dog_run.id,
+            description: "広いドッグランがあります"
+          },
+          "1" => {
+            experience_id: walking.id,
+            description: ""
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_experiences.1.description"
+          )
+        )
       end
     end
   end
