@@ -54,6 +54,20 @@ RSpec.describe "Admin Hotels API", type: :request do
     )
   end
 
+  let(:golden_retriever) do
+    DogBreed.create!(
+      name: "ゴールデンレトリバー",
+      size: :large
+    )
+  end
+
+  let(:shiba) do
+    DogBreed.create!(
+      name: "柴犬",
+      size: :medium
+    )
+  end
+
   let(:valid_params) do
     {
       hotel: {
@@ -525,6 +539,347 @@ RSpec.describe "Admin Hotels API", type: :request do
             "field" => "hotel.hotel_experiences.1.description"
           )
         )
+      end
+    end
+    context "犬種別受け入れ条件を登録する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "複数犬種の受け入れ条件を登録できる" do
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: true,
+            max_dogs: 2,
+            weight_limit: "35kgまで",
+            notes: "事前連絡が必要です"
+          },
+          "1" => {
+            dog_breed_id: shiba.id,
+            accepted: true
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(2)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        golden_acceptance = hotel.hotel_dog_acceptances.find_by!(
+          dog_breed_id: golden_retriever.id
+        )
+
+        expect(golden_acceptance.accepted).to be true
+        expect(golden_acceptance.max_dogs).to eq(2)
+        expect(golden_acceptance.weight_limit).to eq("35kgまで")
+        expect(golden_acceptance.notes).to eq("事前連絡が必要です")
+
+        shiba_acceptance = hotel.hotel_dog_acceptances.find_by!(
+          dog_breed_id: shiba.id
+        )
+
+        expect(shiba_acceptance.accepted).to be true
+        expect(shiba_acceptance.max_dogs).to be_nil
+        expect(shiba_acceptance.weight_limit).to be_nil
+        expect(shiba_acceptance.notes).to be_nil
+      end
+
+      it "大型犬受け入れ可でもゴールデンレトリバーを受け入れ不可として登録できる" do
+        valid_params[:hotel][:accepts_large_dogs] = true
+
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: false
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(1)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.accepts_large_dogs).to be true
+
+        acceptance = hotel.hotel_dog_acceptances.find_by!(
+          dog_breed_id: golden_retriever.id
+        )
+
+        expect(acceptance.accepted).to be false
+      end
+
+      it "犬種別受け入れ条件が未設定でも宿を登録できる" do
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.hotel_dog_acceptances).to be_empty
+      end
+
+      it "受け入れ可否が未入力の場合は登録できない" do
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: golden_retriever.id
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_dog_acceptances.0.accepted"
+          )
+        )
+      end
+
+      it "存在しない犬種IDでは登録できない" do
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: -1,
+            accepted: true
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_dog_acceptances.0.dog_breed"
+          )
+        )
+      end
+
+      it "同じ犬種を重複して登録できない" do
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: true
+          },
+          "1" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: false
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_dog_acceptances.1.dog_breed_id"
+          )
+        )
+      end
+
+      [0, -1, 1.5].each do |invalid_max_dogs|
+        it "最大頭数が#{invalid_max_dogs}の場合は登録できない" do
+          valid_params[:hotel][:hotel_dog_acceptances] = {
+            "0" => {
+              dog_breed_id: golden_retriever.id,
+              accepted: true,
+              max_dogs: invalid_max_dogs
+            }
+          }
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: valid_params
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            a_hash_including(
+              "field" => "hotel.hotel_dog_acceptances.0.max_dogs"
+            )
+          )
+        end
+      end
+
+      it "不正な送信形式では登録できない" do
+        valid_params[:hotel][:hotel_dog_acceptances] = [
+          {
+            dog_breed_id: golden_retriever.id,
+            accepted: true
+          }
+        ]
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "不正なインデックスでは登録できない" do
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "invalid" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: true
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "犬種別受け入れ条件の登録に失敗した場合はすべてロールバックされる" do
+        valid_params[:hotel][:hotel_experiences] = {
+          "0" => {
+            experience_id: dog_run.id,
+            description: "広いドッグランがあります"
+          }
+        }
+
+        valid_params[:hotel][:hotel_dog_acceptances] = {
+          "0" => {
+            dog_breed_id: golden_retriever.id,
+            accepted: true,
+            max_dogs: 2
+          },
+          "1" => {
+            dog_breed_id: shiba.id,
+            accepted: true,
+            max_dogs: 0
+          }
+        }
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: valid_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          a_hash_including(
+            "field" => "hotel.hotel_dog_acceptances.1.max_dogs"
+          )
+        )
+      end
+      ["invalid", "abc", "1", "0"].each do |invalid_accepted|
+        it "受け入れ可否が#{invalid_accepted}の場合は登録できない" do
+          valid_params[:hotel][:hotel_dog_acceptances] = {
+            "0" => {
+              dog_breed_id: golden_retriever.id,
+              accepted: invalid_accepted
+            }
+          }
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: valid_params
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            a_hash_including(
+              "field" => "hotel.hotel_dog_acceptances.0.accepted",
+              "message" => "受け入れ可否はtrueまたはfalseで指定してください"
+            )
+          )
+        end
+      end
+      {
+        max_dogs: 2,
+        weight_limit: "30kgまで",
+        notes: "事前連絡が必要です"
+      }.each do |attribute, value|
+        it "受け入れ不可の場合は#{attribute}を登録できない" do
+          valid_params[:hotel][:hotel_dog_acceptances] = {
+            "0" => {
+              dog_breed_id: golden_retriever.id,
+              accepted: false,
+              attribute => value
+            }
+          }
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: valid_params
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            a_hash_including(
+              "field" => "hotel.hotel_dog_acceptances.0.#{attribute}",
+              "message" => "受け入れ不可の場合は入力できません"
+            )
+          )
+        end
       end
     end
   end

@@ -14,6 +14,18 @@ module Api
 
                             hotel.hotel_experiences.create!(attributes)
                         end
+
+                        hotel_dog_acceptances_params.each_pair do |index, attributes|
+                            error_prefix = "hotel.hotel_dog_acceptances.#{index}"
+
+                            hotel.hotel_dog_acceptances.create!(attributes)
+                        end
+
+                        hotel_faqs_params.each_pair do |index, attributes|
+                            error_prefix = "hotel.hotel_faqs.#{index}"
+
+                            hotel.hotel_faqs.create!(attributes)
+                        end
                     end
 
                     render json: {
@@ -63,6 +75,64 @@ module Api
                             :hotel_experiences,
                             ActionController::Parameters.new
                             )
+                end
+
+                def hotel_dog_acceptances_params
+                    acceptances = params.require(:hotel)[:hotel_dog_acceptances]
+
+                    return ActionController::Parameters.new if acceptances.nil?
+
+                    unless acceptances.is_a?(ActionController::Parameters)
+                        raise ActionController::BadRequest,
+                            "犬種別受け入れ条件の送信形式が正しくありません"
+                    end
+
+                    acceptances.each_pair do |index, attributes|
+                        unless index.match?(/\A[0-9]+\z/) &&
+                            attributes.is_a?(ActionController::Parameters)
+                         raise ActionController::BadRequest,
+                            "犬種別受け入れ条件のデータ形式が正しくありません"
+                        end
+                    end
+
+                    params.require(:hotel).permit(
+                        hotel_dog_acceptances: [
+                            :dog_breed_id,
+                            :accepted,
+                            :max_dogs,
+                            :weight_limit,
+                            :notes]
+                        ).fetch(
+                            :hotel_dog_acceptances,
+                            ActionController::Parameters.new)
+                end
+
+                def hotel_faqs_params
+                    faqs = params.require(:hotel)[:hotel_faqs]
+
+                    return ActionController::Parameters.new if faqs.nil?
+
+                    unless faqs.is_a?(ActionController::Parameters)
+                        raise ActionController::BadRequest,
+                            "FAQの送信形式が正しくありません"
+                    end
+
+                    faqs.each_pair do |index, attributes|
+                        unless index.match?(/\A[0-9]+\z/) &&
+                            attributes.is_a?(ActionController::Parameters)
+                         raise ActionController::BadRequest,
+                            "FAQのデータ形式が正しくありません"
+                        end
+                    end
+
+                    params.require(:hotel).permit(
+                        hotel_faqs: [
+                            :question,
+                            :answer,
+                            :sort_order]
+                            ).fetch(
+                                :hotel_faqs,
+                                ActionController::Parameters.new)
                 end
 
                 def hotel_params
