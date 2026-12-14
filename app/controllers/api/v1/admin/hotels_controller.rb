@@ -12,42 +12,63 @@ module Api
 
                 MAX_BIGINT_ID = 9_223_372_036_854_775_807
 
+                class ImageUploadError < StandardError
+                end
+
                 def create
-                    hotel = Hotel.new(hotel_params)
+                    uploaded_blobs =[]
+                    registration_completed = false
                     error_prefix = "hotel"
 
+                    hotel = Hotel.new(hotel_params)
+
+                    hotel_experiences = hotel_experiences_params
+                    hotel_dog_acceptances = hotel_dog_acceptances_params
+                    hotel_faqs = hotel_faqs_params
+                    hotel_images = hotel_images_params
+
+                    prepared_images = prepare_uploaded_images!(
+                        hotel_images,
+                        uploaded_blobs
+                    ) do |index|
+                        error_prefix = "hotel.hotel_images.#{index}"
+                    end
+
                     Hotel.transaction do
+
+                        error_prefix = "hotel"
+
                         hotel.save!
 
-                        hotel_experiences_params.each_pair do |index, attributes|
+                        hotel_experiences.each_pair do |index, attributes|
                             error_prefix = "hotel.hotel_experiences.#{index}"
 
                             hotel.hotel_experiences.create!(attributes)
                         end
 
-                        hotel_dog_acceptances_params.each_pair do |index, attributes|
+                        hotel_dog_acceptances.each_pair do |index, attributes|
                             error_prefix = "hotel.hotel_dog_acceptances.#{index}"
 
                             hotel.hotel_dog_acceptances.create!(attributes)
                         end
 
-                        hotel_faqs_params.each_pair do |index, attributes|
+                        hotel_faqs.each_pair do |index, attributes|
                             error_prefix = "hotel.hotel_faqs.#{index}"
 
                             hotel.hotel_faqs.create!(attributes)
                         end
 
-                        hotel_images_params.each_pair do |index, attributes|
+                        prepared_images.each_pair do |index, prepared_image|
                             error_prefix = "hotel.hotel_images.#{index}"
 
                             hotel_image = hotel.hotel_images.build(
-                                attributes.except(:image)
+                                prepared_image.fetch(:attributes)
                             )
-                            uploaded_image = attributes[:image]
 
-                            validate_uploaded_image!(hotel_image, uploaded_image)
+                            hotel_image.image.attach(
+                                prepared_image.fetch(:blob)
+                            )
 
-                            hotel_image.image.attach(uploaded_image)
                             hotel_image.save!
                         end
 
@@ -55,6 +76,8 @@ module Api
 
                         update_published!(hotel)
                     end
+
+                    registration_completed = true
 
                     render json: {
                         message: "宿を登録しました",
@@ -65,6 +88,17 @@ module Api
                         }
                     }, status: :created
 
+                    rescue ImageUploadError => e
+                        render json: {
+                            error: "宿の登録に失敗しました",
+                            errors: [
+                                {
+                                        field: "#{error_prefix}.image",
+                                        message: e.message
+                                }
+                                ]
+                            }, status: :service_unavailable
+
                     rescue ActiveRecord::RecordInvalid => e
                         render json: {
                             error: "宿の登録に失敗しました",
@@ -73,7 +107,11 @@ module Api
                               message: error.message}
                             end
                         },status: :unprocessable_content
-                end
+                        ensure
+                            unless registration_completed
+                                cleanup_uploaded_blobs(uploaded_blobs)
+                            end
+                        end
 
                 private
 
@@ -293,6 +331,112 @@ module Api
                             ).fetch(
                                 :hotel_images,
                                 ActionController::Parameters.new)
+                end
+
+                def cleanup_uploaded_blobs(uploaded_blobs)
+                    uploaded_blobs.reverse_each do |blob|
+                        begin
+                            next if blob.attachments.exists?
+
+                            blob.delete
+                            blob.destroy!
+                        rescue StandardError => e
+                            Rails.logger.error(
+                                "[HotelImageCleanup] " \
+                                "blob_id=#{blob.id} "\
+                                "key=#{blob.key} "\
+                                "error=#{e.class.name}"
+                            )
+                        end
+                    end
+                end
+
+                def validate_image_count!(images_params)
+                    return if images_params.keys.size <= HotelImage::MAX_IMAGES
+
+                    hotel_image = HotelImage.new
+
+                    hotel_image.errors.add(
+                        :base,
+                        "画像は１宿につき最大１０枚まで登録できます"
+                    )
+
+                    raise ActiveRecord::RecordInvalid.new(hotel_image)
+                end
+
+                def prepare_uploaded_images!(images_params, uploaded_blobs)
+                    if images_params.keys.size > HotelImage::MAX_IMAGES
+                        yield images_params.keys.fetch(HotelImage::MAX_IMAGES)
+
+                        validate_image_count!(images_params)
+                    end
+
+                    prepared_images = {}
+
+                    images_params.each_pair do |index, attributes|
+                        yield index
+
+                        hotel_image = HotelImage.new(
+                            attributes.except(:image)
+                        )
+                        uploaded_image = attributes[:image]
+
+                        validate_uploaded_image!(hotel_image, uploaded_image)
+
+                        prepared_images[index] = attributes.except(:image)
+                    end
+
+                    images_params.each_pair do |index, attributes|
+                        yield index
+
+                        blob = upload_image_blob!(
+                            attributes[:image],
+                            uploaded_blobs
+                        )
+
+                        prepared_images[index] = {
+                            attributes: prepared_images.fetch(index),
+                            blob: blob
+                        }
+                    end
+
+                    prepared_images
+                end
+
+                def upload_image_blob!(uploaded_image, uploaded_blobs)
+                    io = uploaded_image.tempfile
+
+                    begin
+                        io.rewind
+
+                        blob = ActiveStorage::Blob.create_after_unfurling!(
+                            io: io,
+                            filename: uploaded_image.original_filename,
+                            content_type: uploaded_image.content_type
+                        )
+
+                        uploaded_blobs << blob
+
+                        io.rewind
+
+                        begin
+                        blob.upload_without_unfurling(io)
+                        rescue StandardError => e
+                            Rails.logger.error(
+                                "[HotelImageUpload] " \
+                                "blob_id=#{blob.id} "\
+                                "key=#{blob.key} " \
+                                "error=#{e.class.name}"
+                            )
+
+                         raise ImageUploadError,
+                            "画像の保存に失敗しました。時間をおいて再度お試しください"
+                        end
+
+                        blob
+                    ensure
+                        io.rewind
+                    end
                 end
 
                 def validate_uploaded_image!(hotel_image, uploaded_image)

@@ -1075,6 +1075,7 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       it "画像がある場合は公開状態で登録できる" do
+        golden_retriever
         params = valid_params.deep_merge(
           hotel: {
             published: "true",
@@ -2096,6 +2097,551 @@ RSpec.describe "Admin Hotels API", type: :request do
           expect(hotel_image.caption).to eq("宿の外観")
         end
       end
+      it "1枚目の画像のアップロードに失敗した場合は503を返し、登録データを残さない" do
+          service = ActiveStorage::Blob.service
+
+          allow(service).to receive(:upload)
+              .and_raise(Errno::EIO)
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Blob.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:service_unavailable)
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq(
+              {
+                  "error" => "宿の登録に失敗しました",
+                  "errors" => [
+                      {
+                          "field" => "hotel.hotel_images.0.image",
+                          "message" => "画像の保存に失敗しました。時間をおいて再度お試しください"
+                      }
+                  ]
+              }
+          )
+
+          expect(service).to have_received(:upload).once
+
+          storage_root = service.root
+
+          stored_files = Dir.glob(
+              File.join(storage_root, "**", "*"),
+              File::FNM_DOTMATCH
+          ).select { |path| File.file?(path) }
+
+          expect(stored_files).to be_empty
+      end
+      it "2枚目の画像のアップロードに失敗した場合は保存済みの画像も削除する" do
+          service = ActiveStorage::Blob.service
+          uploaded_keys = []
+
+          allow(service).to receive(:upload)
+              .and_wrap_original do |original, key, io, **options|
+                  uploaded_keys << key
+
+                  if uploaded_keys.size == 2
+                      raise Errno::EIO
+                  end
+
+                  original.call(key, io, **options)
+              end
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      },
+                      "1" => {
+                          image: upload_image(
+                              "valid.png",
+                              "image/png"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Blob.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:service_unavailable)
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq(
+              {
+                  "error" => "宿の登録に失敗しました",
+                  "errors" => [
+                      {
+                          "field" => "hotel.hotel_images.1.image",
+                          "message" => "画像の保存に失敗しました。時間をおいて再度お試しください"
+                      }
+                  ]
+              }
+          )
+
+          expect(service).to have_received(:upload).twice
+
+          expect(uploaded_keys.size).to eq(2)
+
+          uploaded_keys.each do |key|
+              expect(service.exist?(key)).to be(false)
+
+              expect(
+                  ActiveStorage::Blob.exists?(key: key)
+              ).to be(false)
+          end
+
+          storage_root = service.root
+
+          stored_files = Dir.glob(
+              File.join(storage_root, "**", "*"),
+              File::FNM_DOTMATCH
+          ).select { |path| File.file?(path) }
+
+          expect(stored_files).to be_empty
+      end
+      it "画像ファイルの保存直後に例外が発生した場合も保存済みファイルを削除する" do
+          service = ActiveStorage::Blob.service
+          uploaded_key = nil
+          file_saved = false
+
+          allow(service).to receive(:upload)
+              .and_wrap_original do |original, key, io, **options|
+                  uploaded_key = key
+
+                  original.call(key, io, **options)
+
+                  file_saved = service.exist?(key)
+
+                  raise Errno::EIO
+              end
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Blob.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:service_unavailable)
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq(
+              {
+                  "error" => "宿の登録に失敗しました",
+                  "errors" => [
+                      {
+                          "field" => "hotel.hotel_images.0.image",
+                          "message" => "画像の保存に失敗しました。時間をおいて再度お試しください"
+                      }
+                  ]
+              }
+          )
+
+          expect(service).to have_received(:upload).once
+
+          expect(file_saved).to be(true)
+          expect(uploaded_key).not_to be_nil
+
+          expect(service.exist?(uploaded_key)).to be(false)
+
+          expect(
+              ActiveStorage::Blob.exists?(key: uploaded_key)
+          ).to be(false)
+
+          storage_root = service.root
+
+          stored_files = Dir.glob(
+              File.join(storage_root, "**", "*"),
+              File::FNM_DOTMATCH
+          ).select { |path| File.file?(path) }
+
+          expect(stored_files).to be_empty
+      end
+      it "画像の削除処理にも失敗した場合はBlobを保持し503を返す" do
+          service = ActiveStorage::Blob.service
+          uploaded_key = nil
+
+          allow(service).to receive(:upload)
+              .and_wrap_original do |original, key, io, **options|
+                  uploaded_key = key
+
+                  original.call(key, io, **options)
+
+                  raise Errno::EIO
+              end
+
+          allow(service).to receive(:delete)
+              .and_raise(Errno::EIO)
+
+          allow(Rails.logger).to receive(:error)
+              .and_call_original
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:service_unavailable)
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq(
+              {
+                  "error" => "宿の登録に失敗しました",
+                  "errors" => [
+                      {
+                          "field" => "hotel.hotel_images.0.image",
+                          "message" => "画像の保存に失敗しました。時間をおいて再度お試しください"
+                      }
+                  ]
+              }
+          )
+
+          expect(service).to have_received(:upload).once
+
+          expect(uploaded_key).not_to be_nil
+
+          expect(service).to have_received(:delete)
+              .with(uploaded_key).once
+
+          blob = ActiveStorage::Blob.find_by(key: uploaded_key)
+
+          expect(blob).not_to be_nil
+          expect(blob.attachments).to be_empty
+
+          expect(service.exist?(uploaded_key)).to be(true)
+
+          expect(Rails.logger).to have_received(:error).with(
+              "[HotelImageCleanup] " \
+              "blob_id=#{blob.id} " \
+              "key=#{blob.key} " \
+              "error=Errno::EIO"
+          ).once
+      end
+      it "画像のアップロードに失敗しても既存の宿と画像には影響しない" do
+          service = ActiveStorage::Blob.service
+
+          # 既存の宿を登録
+          existing_hotel = Hotel.create!(
+              name: "登録済みホテル",
+              prefecture: prefecture,
+              address: "東京都新宿区",
+              accepts_small_dogs: true
+          )
+
+          existing_image = existing_hotel.hotel_images.build
+
+          existing_image.image.attach(
+              io: File.open(
+                  Rails.root.join("spec/fixtures/files/valid.jpg")
+              ),
+              filename: "valid.jpg",
+              content_type: "image/jpeg"
+          )
+
+          existing_image.save!
+
+          existing_blob = existing_image.image.blob
+          existing_key = existing_blob.key
+          existing_attachment = existing_image.image.attachment
+
+          existing_file_data = service.download(existing_key)
+
+          expect(service.exist?(existing_key)).to be(true)
+
+          # 新規登録時のアップロードに障害を発生させる
+          uploaded_keys = []
+
+          allow(service).to receive(:upload)
+              .and_wrap_original do |original, key, io, **options|
+                  uploaded_keys << key
+
+                  if uploaded_keys.size == 2
+                      raise Errno::EIO
+                  end
+
+                  original.call(key, io, **options)
+              end
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      },
+                      "1" => {
+                          image: upload_image(
+                              "valid.png",
+                              "image/png"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Blob.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:service_unavailable)
+
+          expect(service).to have_received(:upload).twice
+
+          # 既存のDBレコードが保持されていることを確認
+          expect(Hotel.exists?(existing_hotel.id)).to be(true)
+
+          expect(HotelImage.exists?(existing_image.id)).to be(true)
+
+          expect(
+              ActiveStorage::Blob.exists?(existing_blob.id)
+          ).to be(true)
+
+          expect(
+              ActiveStorage::Attachment.exists?(existing_attachment.id)
+          ).to be(true)
+
+          expect(existing_image.reload.image.blob.id)
+              .to eq(existing_blob.id)
+
+          # 既存の画像ファイルが保持されていることを確認
+          expect(service.exist?(existing_key)).to be(true)
+
+          expect(service.download(existing_key))
+              .to eq(existing_file_data)
+
+          # 今回の登録処理で作成した画像だけが削除されたことを確認
+          expect(uploaded_keys.size).to eq(2)
+          expect(uploaded_keys).not_to include(existing_key)
+
+          uploaded_keys.each do |key|
+              expect(service.exist?(key)).to be(false)
+
+              expect(
+                  ActiveStorage::Blob.exists?(key: key)
+              ).to be(false)
+          end
+        end
+        it "11枚の画像が送信された場合はアップロードを実行せず422を返す" do
+            service = ActiveStorage::Blob.service
+
+            allow(service).to receive(:upload)
+                .and_call_original
+
+            allow(ActiveStorage::Blob)
+                .to receive(:create_after_unfurling!)
+                .and_call_original
+
+            images = {}
+
+            11.times do |index|
+                images[index.to_s] = {
+                    image: upload_image(
+                        "valid.jpg",
+                        "image/jpeg"
+                    )
+                }
+            end
+
+            params = valid_params.deep_merge(
+                hotel: {
+                    hotel_images: images
+                }
+            )
+
+            expect {
+                post "/api/v1/admin/hotels", params: params
+            }.not_to change {
+                [
+                    Hotel.count,
+                    HotelImage.count,
+                    ActiveStorage::Blob.count,
+                    ActiveStorage::Attachment.count
+                ]
+            }
+
+            expect(response).to have_http_status(:unprocessable_content)
+
+            json = JSON.parse(response.body)
+
+            expect(json).to eq(
+                {
+                    "error" => "宿の登録に失敗しました",
+                    "errors" => [
+                        {
+                            "field" => "hotel.hotel_images.10.base",
+                            "message" => "画像は１宿につき最大１０枚まで登録できます"
+                        }
+                    ]
+                }
+            )
+
+            expect(service).not_to have_received(:upload)
+
+            expect(ActiveStorage::Blob)
+                .not_to have_received(:create_after_unfurling!)
+
+            storage_root = service.root
+
+            stored_files = Dir.glob(
+                File.join(storage_root, "**", "*"),
+                File::FNM_DOTMATCH
+            ).select { |path| File.file?(path) }
+
+            expect(stored_files).to be_empty
+        end
+        it "不正な画像が含まれる場合は正常な画像もアップロードせず422を返す" do
+          service = ActiveStorage::Blob.service
+
+          allow(service).to receive(:upload)
+              .and_call_original
+
+          allow(ActiveStorage::Blob)
+              .to receive(:create_after_unfurling!)
+              .and_call_original
+
+          params = valid_params.deep_merge(
+              hotel: {
+                  hotel_images: {
+                      "0" => {
+                          image: upload_image(
+                              "valid.jpg",
+                              "image/jpeg"
+                          )
+                      },
+                      "1" => {
+                          image: upload_image(
+                              "fake.jpg",
+                              "image/jpeg"
+                          )
+                      }
+                  }
+              }
+          )
+
+          expect {
+              post "/api/v1/admin/hotels", params: params
+          }.not_to change {
+              [
+                  Hotel.count,
+                  HotelImage.count,
+                  ActiveStorage::Blob.count,
+                  ActiveStorage::Attachment.count
+              ]
+          }
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq(
+              {
+                  "error" => "宿の登録に失敗しました",
+                  "errors" => [
+                      {
+                          "field" => "hotel.hotel_images.1.image",
+                          "message" => "JPEG・PNG・WebP形式で登録してください"
+                      }
+                  ]
+              }
+          )
+
+          expect(service).not_to have_received(:upload)
+
+          expect(ActiveStorage::Blob)
+              .not_to have_received(:create_after_unfurling!)
+
+          storage_root = service.root
+
+          stored_files = Dir.glob(
+              File.join(storage_root, "**", "*"),
+              File::FNM_DOTMATCH
+          ).select { |path| File.file?(path) }
+
+          expect(stored_files).to be_empty
+      end
     end
     context "リクエストの形式が正しくない場合" do
       before do
@@ -2358,6 +2904,7 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       it "公開条件のエラー位置を特定できる" do
+        golden_retriever
         params = valid_params.deep_merge(
           hotel: {
             published: true
@@ -3052,6 +3599,582 @@ RSpec.describe "Admin Hotels API", type: :request do
               }
             )
           end
+        end
+      end
+    end
+    context "公開時の犬受け入れ条件を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      let(:no_dog_acceptance_params) do
+        valid_params.deep_merge(
+          hotel: {
+            accepts_small_dogs: false,
+            accepts_medium_dogs: false,
+            accepts_large_dogs: false,
+            accepts_giant_dogs: false
+          }
+        )
+      end
+
+      let(:labrador_retriever) do
+        DogBreed.create!(
+          name: "ラブラドールレトリバー",
+          size: :large
+        )
+      end
+
+      let(:published_hotel_params) do
+        no_dog_acceptance_params.deep_merge(
+          hotel: {
+            published: true,
+            hotel_images: {
+              "0" => {
+                image: Rack::Test::UploadedFile.new(
+                  Rails.root.join("spec/fixtures/files/valid.jpg"),
+                  "image/jpeg"
+                )
+              }
+            }
+          }
+        )
+      end
+
+      around do |example|
+        service = ActiveStorage::Blob.service
+
+        unless Rails.env.test? &&
+              service.is_a?(ActiveStorage::Service::DiskService) &&
+              service.name.to_s == "test"
+          raise "テスト用ストレージ以外では実行できません"
+        end
+
+        original_root = service.root
+
+        Dir.mktmpdir("onevel-storage-test-") do |directory|
+          begin
+            service.root = directory
+            example.run
+          ensure
+            service.root = original_root
+          end
+        end
+      end
+
+      it "全サイズ不可で犬種別設定がなくても非公開状態で登録できる" do
+        golden_retriever
+
+        params = no_dog_acceptance_params.deep_merge(
+          hotel: {
+            published: false
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be false
+        expect(hotel.accepts_any_dog?).to be false
+      end
+
+      it "全サイズ不可で犬種別設定がない場合は公開状態で登録できない" do
+        golden_retriever
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: published_hotel_params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelImage, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to match_array([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには受け入れ可能な犬種を1種類以上設定してください"
+          }
+        ])
+      end
+
+      it "全サイズ不可で犬種別設定も不可の場合は公開状態で登録できない" do
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: false
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+          .and change(HotelImage, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to match_array([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには受け入れ可能な犬種を1種類以上設定してください"
+          }
+        ])
+      end
+
+      it "大型犬を受け入れ可能であれば犬種別設定がなくても公開できる" do
+        golden_retriever
+
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            accepts_large_dogs: true
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelImage, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be true
+        expect(hotel.accepts_any_dog?).to be true
+        expect(hotel.accepts_dog_breed?(golden_retriever)).to be true
+      end
+
+      it "全サイズ不可でも受け入れ可能な犬種が存在すれば公開できる" do
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: true
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelImage, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(1)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be true
+        expect(hotel.accepts_large_dogs).to be false
+        expect(hotel.accepts_any_dog?).to be true
+        expect(hotel.accepts_dog_breed?(golden_retriever)).to be true
+      end
+
+      it "大型犬の一部が受け入れ不可でも他に受け入れ可能な犬種があれば公開できる" do
+        labrador_retriever
+
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            accepts_large_dogs: true,
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: false
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelImage, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(1)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be true
+        expect(hotel.accepts_any_dog?).to be true
+        expect(hotel.accepts_dog_breed?(golden_retriever)).to be false
+        expect(hotel.accepts_dog_breed?(labrador_retriever)).to be true
+      end
+
+      it "大型犬可でもすべての大型犬種が個別に受け入れ不可であれば公開できない" do
+        golden_retriever
+        labrador_retriever
+
+        acceptances = DogBreed.where(size: :large)
+                            .order(:id)
+                            .each_with_index
+                            .to_h do |dog_breed, index|
+          [
+            index.to_s,
+            {
+              dog_breed_id: dog_breed.id,
+              accepted: false
+            }
+          ]
+        end
+
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            accepts_large_dogs: true,
+            hotel_dog_acceptances: acceptances
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+          .and change(HotelImage, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to match_array([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには受け入れ可能な犬種を1種類以上設定してください"
+          }
+        ])
+      end
+
+      it "全サイズ不可で犬種別設定も不可の場合でも非公開状態で登録できる" do
+        params = no_dog_acceptance_params.deep_merge(
+          hotel: {
+            published: false,
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: false
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelDogAcceptance, :count).by(1)
+
+        expect(response).to have_http_status(:created)
+
+        json = JSON.parse(response.body)
+        hotel = Hotel.find(json["hotel"]["id"])
+
+        expect(hotel.published).to be false
+        expect(hotel.accepts_any_dog?).to be false
+
+        acceptance = hotel.hotel_dog_acceptances.find_by!(
+          dog_breed: golden_retriever
+        )
+
+        expect(acceptance.accepted).to be false
+      end
+
+      it "画像と受け入れ可能な犬種がない場合は両方の公開条件エラーを返す" do
+        golden_retriever
+
+        params = no_dog_acceptance_params.deep_merge(
+          hotel: {
+            published: true
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["error"]).to eq("宿の登録に失敗しました")
+
+        expect(json["errors"]).to match_array([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには最低1枚の画像を登録してください"
+          },
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには受け入れ可能な犬種を1種類以上設定してください"
+          }
+        ])
+      end
+
+      it "犬の受け入れ条件を満たさない場合は全関連データをロールバックする" do
+        params = published_hotel_params.deep_merge(
+          hotel: {
+            hotel_experiences: {
+              "0" => {
+                experience_id: dog_run.id,
+                description: "天然芝のドッグランがあります"
+              }
+            },
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: false
+              }
+            },
+            hotel_faqs: {
+              "0" => {
+                question: "駐車場はありますか？",
+                answer: "無料駐車場があります",
+                sort_order: 1
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels", params: params
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+          .and change(HotelFaq, :count).by(0)
+          .and change(HotelImage, :count).by(0)
+          .and change(ActiveStorage::Blob, :count).by(0)
+          .and change(ActiveStorage::Attachment, :count).by(0)
+
+        expect(response).to have_http_status(:unprocessable_content)
+
+        json = JSON.parse(response.body)
+
+        expect(json["error"]).to eq("宿の登録に失敗しました")
+
+        expect(json["errors"]).to match_array([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには受け入れ可能な犬種を1種類以上設定してください"
+          }
+        ])
+
+        storage_root = ActiveStorage::Blob.service.root
+
+        stored_files = Dir.glob(
+          File.join(storage_root, "**", "*"),
+          File::FNM_DOTMATCH
+        ).select { |path| File.file?(path) }
+
+        expect(stored_files).to be_empty
+      end
+      context "URLのバリデーションを検証する場合" do
+        before do
+          post "/api/v1/login",
+              params: {
+                email: admin.email,
+                password: password
+              },
+              as: :json
+
+          expect(response).to have_http_status(:ok)
+        end
+        [:reservation_url, :website_url].each do |attribute|
+          [
+            "https://example.com",
+            "http://example.com",
+            "https://example.com/hotels/123",
+            "https://example.com?ref=onevel",
+            "https://example.com/hotels/123#reservation",
+            "https://example.com:8443",
+            "https://example.com/search?q=dog%20hotel",
+            nil,
+            ""
+          ].each do |url|
+            it "#{attribute}に#{url.inspect}を指定して登録できる" do
+              params = valid_params.deep_merge(
+                hotel: {
+                  attribute => url
+                }
+              )
+
+              expect {
+                post "/api/v1/admin/hotels",
+                    params: params,
+                    as: :json
+              }.to change(Hotel, :count).by(1)
+
+              expect(response).to have_http_status(:created)
+
+              json = JSON.parse(response.body)
+              hotel = Hotel.find(json["hotel"]["id"])
+
+              expect(hotel.public_send(attribute)).to eq(url)
+            end
+          end
+        end
+        [:reservation_url, :website_url].each do |attribute|
+          [
+            "example.com",
+            "https://",
+            "http://",
+            "ftp://example.com",
+            "javascript:alert(1)",
+            "data:text/html,test",
+            "/hotels/1",
+            "//example.com",
+            "https://user:password@example.com",
+            "https://user@example.com",
+            "https://example.com/dog hotel",
+            " https://example.com",
+            "https://example.com ",
+            " ",
+            "https://example.com\n",
+            "https://example.com\t",
+            "https://example.com\\hotel",
+            "https://[invalid",
+            true,
+            false,
+            123
+          ].each do |url|
+            it "#{attribute}に#{url.inspect}を指定した場合は登録できない" do
+              params = valid_params.deep_merge(
+                hotel: {
+                  attribute => url
+                }
+              )
+
+              expect {
+                post "/api/v1/admin/hotels",
+                    params: params,
+                    as: :json
+              }.to change(Hotel, :count).by(0)
+
+              expect(response).to have_http_status(
+                :unprocessable_content
+              )
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq(
+                "宿の登録に失敗しました"
+              )
+
+              expect(json["errors"]).to match_array([
+                {
+                  "field" => "hotel.#{attribute}",
+                  "message" => "有効なHTTPまたはHTTPSのURLを入力してください"
+                }
+              ])
+            end
+          end
+        end
+        it "予約サイトURLと公式サイトURLが両方不正な場合は両方のエラーを返す" do
+          params = valid_params.deep_merge(
+            hotel: {
+              reservation_url: "javascript:alert(1)",
+              website_url: "example.com"
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+
+          expect(response).to have_http_status(
+            :unprocessable_content
+          )
+
+          json = JSON.parse(response.body)
+
+          expect(json["error"]).to eq(
+            "宿の登録に失敗しました"
+          )
+
+          expect(json["errors"]).to match_array([
+            {
+              "field" => "hotel.reservation_url",
+              "message" => "有効なHTTPまたはHTTPSのURLを入力してください"
+            },
+            {
+              "field" => "hotel.website_url",
+              "message" => "有効なHTTPまたはHTTPSのURLを入力してください"
+            }
+          ])
+        end
+        it "予約サイトURLと公式サイトURLを同時に登録できる" do
+          params = valid_params.deep_merge(
+            hotel: {
+              reservation_url: "https://example.com/reservation?ref=onevel",
+              website_url: "https://example.com"
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(1)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+
+          expect(hotel.reservation_url).to eq(
+            "https://example.com/reservation?ref=onevel"
+          )
+
+          expect(hotel.website_url).to eq(
+            "https://example.com"
+          )
+        end
+        it "予約サイトURLと公式サイトURLを省略しても登録できる" do
+          expect {
+            post "/api/v1/admin/hotels",
+                params: valid_params,
+                as: :json
+          }.to change(Hotel, :count).by(1)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+
+          expect(hotel.reservation_url).to be_nil
+          expect(hotel.website_url).to be_nil
         end
       end
     end
