@@ -31,6 +31,18 @@ class Hotel < ApplicationRecord
               :published,
               inclusion: { in: [true, false] }
     
+    validate :validate_published_images, if: :published?
+    
     scope :published, -> { where(published: true) }
     scope :unpublished, -> { where(published: false)}
+
+    private
+
+    def validate_published_images
+        unless hotel_images.any? { |hotel_image| hotel_image.image.attached? }
+            errors.add(
+                :published,
+                "宿を公開するには最低1枚の画像を登録してください")
+        end
+    end
 end

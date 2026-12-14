@@ -1,3 +1,4 @@
+require "vips"
 module Api
     module V1
         module Admin
@@ -26,6 +27,24 @@ module Api
 
                             hotel.hotel_faqs.create!(attributes)
                         end
+
+                        hotel_images_params.each_pair do |index, attributes|
+                            error_prefix = "hotel.hotel_images.#{index}"
+
+                            hotel_image = hotel.hotel_images.build(
+                                attributes.except(:image)
+                            )
+                            uploaded_image = attributes[:image]
+
+                            validate_uploaded_image!(hotel_image, uploaded_image)
+
+                            hotel_image.image.attach(uploaded_image)
+                            hotel_image.save!
+                        end
+
+                        error_prefix = "hotel"
+
+                        update_published!(hotel)
                     end
 
                     render json: {
@@ -48,6 +67,25 @@ module Api
                 end
 
                 private
+
+                def published_param
+                    params.require(:hotel).fetch(:published, false)
+                end
+
+                def update_published!(hotel)
+                    case published_param
+                    when true, "true"
+                        hotel.update!(published: true)
+                    when false, "false"
+                        hotel.update!(published: false)
+                    else
+                        hotel.errors.add(
+                            :published,
+                            "公開状態はtrueまたはfalseで指定してください")
+
+                        raise ActiveRecord::RecordInvalid.new(hotel)
+                    end
+                end
 
                 def hotel_experiences_params
                     experiences = params.require(:hotel)[:hotel_experiences]
@@ -133,6 +171,99 @@ module Api
                             ).fetch(
                                 :hotel_faqs,
                                 ActionController::Parameters.new)
+                end
+
+                def hotel_images_params
+                    images = params.require(:hotel)[:hotel_images]
+
+                    return ActionController::Parameters.new if images.nil?
+
+                    unless images.is_a?(ActionController::Parameters)
+                        raise ActionController::BadRequest,
+                            "宿画像の送信形式が正しくありません"
+                    end
+
+                    images.each_pair do |index, attributes|
+                        unless index.match?(/\A[0-9]+\z/) &&
+                            attributes.is_a?(ActionController::Parameters)
+                         raise ActionController::BadRequest,
+                            "宿画像のデータ形式が正しくありません"
+                        end
+                    end
+
+                    params.require(:hotel).permit(
+                        hotel_images: [
+                            :image,
+                            :experience_id,
+                            :caption,
+                            :sort_order,
+                            :is_primary]
+                            ).fetch(
+                                :hotel_images,
+                                ActionController::Parameters.new)
+                end
+
+                def validate_uploaded_image!(hotel_image, uploaded_image)
+                    unless uploaded_image.is_a?(ActionDispatch::Http::UploadedFile)
+                        hotel_image.errors.add(
+                            :image,
+                            "画像ファイルを添付してください")
+                         raise ActiveRecord::RecordInvalid.new(hotel_image)
+                    end
+
+                    if uploaded_image.size > HotelImage::MAX_FILE_SIZE
+                        hotel_image.errors.add(
+                            :image,
+                            "ファイル容量は5MB以下にしてください")
+
+                        raise ActiveRecord::RecordInvalid.new(hotel_image)
+                    end
+
+                    io = uploaded_image.tempfile
+
+                    begin
+                        io.rewind
+
+                        detected_type = Marcel::MimeType.for(io)
+
+                        unless HotelImage::ALLOWED_CONTENT_TYPES.include?(detected_type)
+                            hotel_image.errors.add(
+                                :image,
+                                "JPEG・PNG・WebP形式で登録してください")
+
+                                raise ActiveRecord::RecordInvalid.new(hotel_image)
+                        end
+
+                        io.rewind
+
+                        decoded_image = Vips::Image.new_from_buffer(
+                            io.read,
+                            "",
+                            access: :sequential,
+                            fail_on: :warning)
+                        
+                        if decoded_image.width * decoded_image.height >
+                            HotelImage::MAX_IMAGE_PIXELS
+
+                          hotel_image.errors.add(
+                            :image,
+                            "画像は4000万画素以下にしてください")
+                        
+                            raise ActiveRecord::RecordInvalid.new(hotel_image)
+                        end
+
+                        decoded_image.avg
+                     
+                    rescue Vips::Error
+                        hotel_image.errors.add(
+                            :image,
+                            "正常な画像ファイルを添付してください")
+                        
+                         raise ActiveRecord::RecordInvalid.new(hotel_image)
+                    
+                    ensure
+                        io.rewind
+                    end
                 end
 
                 def hotel_params
