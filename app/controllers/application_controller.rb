@@ -17,6 +17,28 @@ class ApplicationController < ActionController::Base
       status: :forbidden
   end
 
+  rescue_from ActionController::BadRequest do |e|
+   render json: {
+    error: "リクエストの形式が正しくありません",
+    errors: [
+      {
+        field: "request",
+        message: e.message}
+        ]
+      }, status: :bad_request
+  end
+    
+  rescue_from ActionController::ParameterMissing do |e|
+   render json: {
+    error: "必須パラメータが不足しています",
+    errors: [
+      {
+        field: e.param.to_s,
+        message: "必須パラメータを指定してください"}
+        ]
+      }, status: :bad_request
+  end
+
   private
 
   def current_user

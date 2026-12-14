@@ -157,8 +157,7 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       it "存在しない都道府県IDでは登録できない" do
-        valid_params[:hotel][:prefecture_id] = -1
-
+        valid_params[:hotel][:prefecture_id] = Prefecture.maximum(:id).to_i + 1
         expect {
           post "/api/v1/admin/hotels",
                params: valid_params
@@ -437,8 +436,8 @@ RSpec.describe "Admin Hotels API", type: :request do
       it "存在しない体験カテゴリーIDでは登録できない" do
         valid_params[:hotel][:hotel_experiences] = {
           "0" => {
-            experience_id: -1,
-            description: "体験カテゴリーの選択理由"
+          experience_id: Experience.maximum(:id).to_i + 1,
+          description: "体験カテゴリーの選択理由"
           }
         }
 
@@ -681,7 +680,7 @@ RSpec.describe "Admin Hotels API", type: :request do
       it "存在しない犬種IDでは登録できない" do
         valid_params[:hotel][:hotel_dog_acceptances] = {
           "0" => {
-            dog_breed_id: -1,
+            dog_breed_id: DogBreed.maximum(:id).to_i + 1,
             accepted: true
           }
         }
@@ -2025,6 +2024,1033 @@ RSpec.describe "Admin Hotels API", type: :request do
             example.run
           ensure
             service.root = original_root
+          end
+        end
+      end
+      [
+        2_147_483_648,
+        "2147483648"
+      ].each do |value|
+        it "宿画像の表示順に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_images: {
+                "0" => {
+                  image: upload_image("valid.jpg", "image/jpeg"),
+                  sort_order: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelImage, :count).by(0)
+            .and change(ActiveStorage::Blob, :count).by(0)
+            .and change(ActiveStorage::Attachment, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "hotel.hotel_images.0.sort_order",
+              "message" => "must be less than or equal to 2147483647"
+            }
+          )
+        end
+      end
+      [nil, ""].each do |value|
+        it "宿画像の体験カテゴリーIDに#{value.inspect}を指定しても登録できる" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_images: {
+                "0" => {
+                  image: upload_image("valid.jpg", "image/jpeg"),
+                  experience_id: value,
+                  caption: "宿の外観"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params
+          }.to change(Hotel, :count).by(1)
+            .and change(HotelImage, :count).by(1)
+            .and change(ActiveStorage::Blob, :count).by(1)
+            .and change(ActiveStorage::Attachment, :count).by(1)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+          hotel_image = hotel.hotel_images.first
+
+          expect(hotel_image.experience_id).to be_nil
+          expect(hotel_image.image).to be_attached
+          expect(hotel_image.caption).to eq("宿の外観")
+        end
+      end
+    end
+    context "リクエストの形式が正しくない場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      [
+        {},
+        { hotel: {} },
+        { hotel: nil },
+        { hotel: "" }
+      ].each do |invalid_params|
+        it "必須パラメータが不足している場合は400を返す: #{invalid_params.inspect}" do
+          expect {
+            post "/api/v1/admin/hotels",
+                params: invalid_params,
+                as: :json
+          }.not_to change(Hotel, :count)
+
+          expect(response).to have_http_status(:bad_request)
+          expect(response.media_type).to eq("application/json")
+
+          json = JSON.parse(response.body)
+
+          expect(json).to eq({
+            "error" => "必須パラメータが不足しています",
+            "errors" => [
+              {
+                "field" => "hotel",
+                "message" => "必須パラメータを指定してください"
+              }
+            ]
+          })
+        end
+      end
+
+      {
+        hotel_experiences: "体験カテゴリー",
+        hotel_dog_acceptances: "犬種別受け入れ条件",
+        hotel_faqs: "FAQ",
+        hotel_images: "宿画像"
+      }.each do |field, label|
+        it "#{label}の送信形式が不正な場合は400を返す" do
+          params = valid_params.deep_merge(
+            hotel: {
+              field => "invalid"
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.not_to change(Hotel, :count)
+
+          expect(response).to have_http_status(:bad_request)
+          expect(response.media_type).to eq("application/json")
+
+          json = JSON.parse(response.body)
+
+          expect(json["error"]).to eq(
+            "リクエストの形式が正しくありません"
+          )
+
+          expect(json["errors"].size).to eq(1)
+
+          expect(json["errors"].first["field"]).to eq(
+            "request"
+          )
+
+          expect(json["errors"].first["message"]).to eq(
+            "#{label}の送信形式が正しくありません"
+          )
+        end
+      end
+    end
+
+    context "バリデーションエラーのレスポンス形式" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      def expect_validation_errors(expected_errors)
+        expect(response).to have_http_status(
+          :unprocessable_content
+        )
+
+        expect(response.media_type).to eq(
+          "application/json"
+        )
+
+        json = JSON.parse(response.body)
+
+        expect(json.keys).to contain_exactly(
+          "error", "errors"
+        )
+
+        expect(json["error"]).to eq(
+          "宿の登録に失敗しました"
+        )
+
+        expect(json["errors"]).to match_array(
+          expected_errors
+        )
+      end
+
+      it "基本情報の複数エラーを同時に返す" do
+        params = valid_params.deep_merge(
+          hotel: {
+            name: "",
+            address: ""
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.not_to change(Hotel, :count)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.name",
+            "message" => "can't be blank"
+          },
+          {
+            "field" => "hotel.address",
+            "message" => "can't be blank"
+          }
+        ])
+      end
+
+      it "体験カテゴリーのエラー位置を特定できる" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_experiences: {
+              "0" => {
+                experience_id: dog_run.id,
+                description: "ドッグランがあります"
+              },
+              "1" => {
+                experience_id: walking.id,
+                description: ""
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+        .and change(HotelExperience, :count).by(0)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.hotel_experiences.1.description",
+            "message" => "can't be blank"
+          }
+        ])
+      end
+
+      it "犬種別受け入れ条件のエラー位置を特定できる" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_dog_acceptances: {
+              "0" => {
+                dog_breed_id: golden_retriever.id,
+                accepted: "invalid"
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+        .and change(HotelDogAcceptance, :count).by(0)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.hotel_dog_acceptances.0.accepted",
+            "message" => "受け入れ可否はtrueまたはfalseで指定してください"
+          }
+        ])
+      end
+
+      it "FAQの複数エラーを同時に返す" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_faqs: {
+              "0" => {
+                question: "",
+                answer: ""
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+        .and change(HotelFaq, :count).by(0)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.hotel_faqs.0.question",
+            "message" => "can't be blank"
+          },
+          {
+            "field" => "hotel.hotel_faqs.0.answer",
+            "message" => "can't be blank"
+          }
+        ])
+      end
+
+      it "宿画像のエラー位置を特定できる" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_images: {
+              "0" => {
+                caption: "宿の外観"
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+        .and change(HotelImage, :count).by(0)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.hotel_images.0.image",
+            "message" => "画像ファイルを添付してください"
+          }
+        ])
+      end
+
+      it "公開条件のエラー位置を特定できる" do
+        params = valid_params.deep_merge(
+          hotel: {
+            published: true
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.not_to change(Hotel, :count)
+
+        expect_validation_errors([
+          {
+            "field" => "hotel.published",
+            "message" => "宿を公開するには最低1枚の画像を登録してください"
+          }
+        ])
+      end
+    end
+
+    context "サイズ別受け入れ可否を登録する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      %i[
+        accepts_small_dogs
+        accepts_medium_dogs
+        accepts_large_dogs
+        accepts_giant_dogs
+      ].each do |attribute|
+        context "#{attribute}の検証" do
+          {
+            true => true,
+            false => false,
+            "true" => true,
+            "false" => false
+          }.each do |value, expected_value|
+            it "#{value.inspect}を正常に登録できる" do
+              params = valid_params.deep_merge(
+                hotel: {
+                  attribute => value
+                }
+              )
+
+              expect {
+                post "/api/v1/admin/hotels",
+                    params: params,
+                    as: :json
+              }.to change(Hotel, :count).by(1)
+
+              expect(response).to have_http_status(:created)
+
+              json = JSON.parse(response.body)
+              hotel = Hotel.find(json["hotel"]["id"])
+
+              expect(hotel.public_send(attribute)).to eq(
+                expected_value
+              )
+            end
+          end
+
+          [
+            "invalid",
+            "abc",
+            "1",
+            "0",
+            1,
+            0,
+            nil,
+            ""
+          ].each do |invalid_value|
+            it "#{invalid_value.inspect}の場合は422を返す" do
+              params = valid_params.deep_merge(
+                hotel: {
+                  attribute => invalid_value
+                }
+              )
+
+              expect {
+                post "/api/v1/admin/hotels",
+                    params: params,
+                    as: :json
+              }.not_to change(Hotel, :count)
+
+              expect(response).to have_http_status(
+                :unprocessable_content
+              )
+
+              expect(response.media_type).to eq(
+                "application/json"
+              )
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq(
+                "宿の登録に失敗しました"
+              )
+
+              expect(json["errors"]).to include({
+                "field" => "hotel.#{attribute}",
+                "message" => "受け入れ可否はtrueまたはfalseで指定してください"
+              })
+            end
+          end
+
+          it "パラメータを省略した場合はfalseで登録される" do
+            params = valid_params.deep_dup
+            params[:hotel].delete(attribute)
+
+            expect {
+              post "/api/v1/admin/hotels",
+                  params: params,
+                  as: :json
+            }.to change(Hotel, :count).by(1)
+
+            expect(response).to have_http_status(:created)
+
+            json = JSON.parse(response.body)
+            hotel = Hotel.find(json["hotel"]["id"])
+
+            expect(hotel.public_send(attribute)).to eq(false)
+          end
+        end
+      end
+    end
+    context "hotelパラメータの形式を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      [
+        "invalid",
+        ["invalid"],
+        123,
+        1.5,
+        true,
+        false
+      ].each do |value|
+        it "hotelに#{value.inspect}を指定した場合は登録できない" do
+          expect {
+            post "/api/v1/admin/hotels",
+                params: { hotel: value },
+                as: :json
+          }.not_to change(Hotel, :count)
+
+          expect(response).to have_http_status(:bad_request)
+          expect(response.media_type).to eq("application/json")
+
+          json = JSON.parse(response.body)
+
+          expect(json.keys).to contain_exactly(
+            "error",
+            "errors"
+          )
+
+          expect(json["errors"]).not_to be_empty
+        end
+      end
+    end
+    context "配列・オブジェクトの不正入力を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      [
+        ["invalid"],
+        { invalid: "value" }
+      ].each do |value|
+
+        it "宿名に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              name: value
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.not_to change(Hotel, :count)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.nameの送信形式が正しくありません"
+            }
+          )
+        end
+
+        it "体験カテゴリーの説明に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_experiences: {
+                "0" => {
+                  experience_id: dog_run.id,
+                  description: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelExperience, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_experiences.0.descriptionの送信形式が正しくありません"
+            }
+          )
+        end
+
+        it "犬種別受け入れ可否に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_dog_acceptances: {
+                "0" => {
+                  dog_breed_id: golden_retriever.id,
+                  accepted: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_dog_acceptances.0.acceptedの送信形式が正しくありません"
+            }
+          )
+        end
+
+        it "FAQの質問に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => {
+                  question: value,
+                  answer: "愛犬と宿泊できます"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_faqs.0.questionの送信形式が正しくありません"
+            }
+          )
+        end
+
+        it "宿画像の説明に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_images: {
+                "0" => {
+                  caption: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelImage, :count).by(0)
+            .and change(ActiveStorage::Blob, :count).by(0)
+            .and change(ActiveStorage::Attachment, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_images.0.captionの送信形式が正しくありません"
+            }
+          )
+        end
+      end
+    end
+    context "外部キーIDの形式を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      invalid_ids = [
+        0,
+        -1,
+        1.5,
+        1.0,
+        "1.5",
+        "abc",
+        "1abc",
+        "001",
+        true,
+        false,
+        9_223_372_036_854_775_808,
+        "9223372036854775808"
+      ]
+
+      (invalid_ids + [nil, ""]).each do |value|
+        it "都道府県IDに#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              prefecture_id: value
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.not_to change(Hotel, :count)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.prefecture_idは正の整数で指定してください"
+            }
+          )
+        end
+
+        it "体験カテゴリーIDに#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_experiences: {
+                "0" => {
+                  experience_id: value,
+                  description: "ドッグランがあります"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelExperience, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_experiences.0.experience_idは正の整数で指定してください"
+            }
+          )
+        end
+
+        it "犬種IDに#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_dog_acceptances: {
+                "0" => {
+                  dog_breed_id: value,
+                  accepted: true
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_dog_acceptances.0.dog_breed_idは正の整数で指定してください"
+            }
+          )
+        end
+      end
+
+      invalid_ids.each do |value|
+        it "宿画像の体験カテゴリーIDに#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_images: {
+                "0" => {
+                  experience_id: value,
+                  caption: "宿の写真"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelImage, :count).by(0)
+            .and change(ActiveStorage::Blob, :count).by(0)
+            .and change(ActiveStorage::Attachment, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "hotel.hotel_images.0.experience_idは正の整数で指定してください"
+            }
+          )
+        end
+      end
+      it "都道府県IDを省略した場合は登録できない" do
+        params = valid_params.deep_dup
+        params[:hotel].delete(:prefecture_id)
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.not_to change(Hotel, :count)
+
+        expect(response).to have_http_status(:bad_request)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          {
+            "field" => "request",
+            "message" => "hotel.prefecture_idは正の整数で指定してください"
+          }
+        )
+      end
+
+      it "体験カテゴリーIDを省略した場合は登録できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_experiences: {
+              "0" => {
+                description: "ドッグランがあります"
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelExperience, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          {
+            "field" => "request",
+            "message" => "hotel.hotel_experiences.0.experience_idは正の整数で指定してください"
+          }
+        )
+      end
+
+      it "犬種IDを省略した場合は登録できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            hotel_dog_acceptances: {
+              "0" => {
+                accepted: true
+              }
+            }
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+              params: params,
+              as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelDogAcceptance, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+
+        json = JSON.parse(response.body)
+
+        expect(json["errors"]).to include(
+          {
+            "field" => "request",
+            "message" => "hotel.hotel_dog_acceptances.0.dog_breed_idは正の整数で指定してください"
+          }
+        )
+      end
+    end
+    context "整数型の上限値を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      [
+        2_147_483_648,
+        "2147483648"
+      ].each do |value|
+        it "最大宿泊頭数に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_dog_acceptances: {
+                "0" => {
+                  dog_breed_id: golden_retriever.id,
+                  accepted: true,
+                  max_dogs: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "hotel.hotel_dog_acceptances.0.max_dogs",
+              "message" => "must be less than or equal to 2147483647"
+            }
+          )
+        end
+
+        it "FAQの表示順に#{value.inspect}を指定した場合は登録できない" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => {
+                  question: "愛犬と宿泊できますか？",
+                  answer: "宿泊できます",
+                  sort_order: value
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(:unprocessable_content)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "hotel.hotel_faqs.0.sort_order",
+              "message" => "must be less than or equal to 2147483647"
+            }
+          )
+        end
+      end
+    end
+    context "緯度・経度のboolean値を検証する場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      [:latitude, :longitude].each do |attribute|
+        [true, false].each do |value|
+          it "#{attribute}に#{value.inspect}を指定した場合は登録できない" do
+            params = valid_params.deep_merge(
+              hotel: {
+                attribute => value
+              }
+            )
+
+            expect {
+              post "/api/v1/admin/hotels",
+                  params: params,
+                  as: :json
+            }.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:unprocessable_content)
+
+            json = JSON.parse(response.body)
+
+            expect(json["errors"]).to include(
+              {
+                "field" => "hotel.#{attribute}",
+                "message" => "数値で入力してください"
+              }
+            )
           end
         end
       end

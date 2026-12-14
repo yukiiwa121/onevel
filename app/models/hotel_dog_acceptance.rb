@@ -9,7 +9,8 @@ class HotelDogAcceptance < ApplicationRecord
     validates :max_dogs,
                numericality: {
                  only_integer: true,
-                 greater_than_or_equal_to: 1
+                 greater_than_or_equal_to: 1,
+                 less_than_or_equal_to: 2_147_483_647
             },
             allow_nil: true
     

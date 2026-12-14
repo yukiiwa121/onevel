@@ -3,6 +3,15 @@ module Api
     module V1
         module Admin
             class HotelsController < BaseController
+                NESTED_ATTRIBUTES = %i[
+                    hotel_experiences
+                    hotel_dog_acceptances
+                    hotel_faqs
+                    hotel_images
+                ].freeze
+
+                MAX_BIGINT_ID = 9_223_372_036_854_775_807
+
                 def create
                     hotel = Hotel.new(hotel_params)
                     error_prefix = "hotel"
@@ -68,8 +77,52 @@ module Api
 
                 private
 
+                def validate_id_param!(payload, attribute,prefix, allow_blank: false)
+                    value = payload[attribute]
+
+                    return if allow_blank && (value.nil? || value == "")
+
+                    valid = case value
+                            when Integer
+                                value.between?(1, MAX_BIGINT_ID)
+                            when String
+                                value.match?(/\A[1-9][0-9]{0,18}\z/) &&
+                                value.to_i <= MAX_BIGINT_ID
+                            else
+                                false
+                            end
+                    return if valid
+
+                    raise ActionController::BadRequest,
+                            "#{prefix}.#{attribute}は正の整数で指定してください"
+                end
+
+                def validate_scalar_params!(payload, prefix, except: [])
+                    payload.each_pair do |key, value|
+                        next if except.include?(key.to_sym)
+
+                        if value.is_a?(Array) ||
+                            value.is_a?(ActionController::Parameters)
+
+                            raise ActionController::BadRequest,
+                                "#{prefix}.#{key}の送信形式が正しくありません"
+                        end
+                    end
+                end
+
+                def hotel_payload
+                    payload = params.require(:hotel)
+
+                    unless payload.is_a?(ActionController::Parameters)
+                        raise ActionController::BadRequest
+                            "宿情報の送信形式が正しくありません"
+                    end
+
+                    payload
+                end
+
                 def published_param
-                    params.require(:hotel).fetch(:published, false)
+                    hotel_payload.fetch(:published, false)
                 end
 
                 def update_published!(hotel)
@@ -88,13 +141,13 @@ module Api
                 end
 
                 def hotel_experiences_params
-                    experiences = params.require(:hotel)[:hotel_experiences]
+                    experiences = hotel_payload[:hotel_experiences]
 
                     return ActionController::Parameters.new if experiences.nil?
 
                     unless experiences.is_a?(ActionController::Parameters)
                         raise ActionController::BadRequest,
-                                "体験カテゴリーの送信形式が正しくありません "
+                                "体験カテゴリーの送信形式が正しくありません"
                     end
 
                     experiences.each_pair do |index, attributes|
@@ -103,9 +156,20 @@ module Api
                          raise ActionController::BadRequest,
                             "体験カテゴリーのデータ形式が正しくありません"
                         end
+
+                        validate_scalar_params!(
+                            attributes,
+                            "hotel.hotel_experiences.#{index}"
+                        )
+
+                        validate_id_param!(
+                            attributes,
+                            :experience_id,
+                            "hotel.hotel_experiences.#{index}"
+                        )
                     end
 
-                    params.require(:hotel).permit(
+                    hotel_payload.permit(
                         hotel_experiences: [
                             :experience_id,
                             :description
@@ -116,7 +180,7 @@ module Api
                 end
 
                 def hotel_dog_acceptances_params
-                    acceptances = params.require(:hotel)[:hotel_dog_acceptances]
+                    acceptances = hotel_payload[:hotel_dog_acceptances]
 
                     return ActionController::Parameters.new if acceptances.nil?
 
@@ -131,9 +195,20 @@ module Api
                          raise ActionController::BadRequest,
                             "犬種別受け入れ条件のデータ形式が正しくありません"
                         end
+
+                        validate_scalar_params!(
+                            attributes,
+                            "hotel.hotel_dog_acceptances.#{index}"
+                        )
+
+                        validate_id_param!(
+                            attributes,
+                            :dog_breed_id,
+                            "hotel.hotel_dog_acceptances.#{index}"
+                        )
                     end
 
-                    params.require(:hotel).permit(
+                    hotel_payload.permit(
                         hotel_dog_acceptances: [
                             :dog_breed_id,
                             :accepted,
@@ -146,7 +221,7 @@ module Api
                 end
 
                 def hotel_faqs_params
-                    faqs = params.require(:hotel)[:hotel_faqs]
+                    faqs = hotel_payload[:hotel_faqs]
 
                     return ActionController::Parameters.new if faqs.nil?
 
@@ -161,9 +236,14 @@ module Api
                          raise ActionController::BadRequest,
                             "FAQのデータ形式が正しくありません"
                         end
+
+                        validate_scalar_params!(
+                            attributes,
+                            "hotel.hotel_faqs.#{index}"
+                        )
                     end
 
-                    params.require(:hotel).permit(
+                    hotel_payload.permit(
                         hotel_faqs: [
                             :question,
                             :answer,
@@ -174,7 +254,7 @@ module Api
                 end
 
                 def hotel_images_params
-                    images = params.require(:hotel)[:hotel_images]
+                    images = hotel_payload[:hotel_images]
 
                     return ActionController::Parameters.new if images.nil?
 
@@ -189,9 +269,21 @@ module Api
                          raise ActionController::BadRequest,
                             "宿画像のデータ形式が正しくありません"
                         end
+
+                        validate_scalar_params!(
+                            attributes,
+                            "hotel.hotel_images.#{index}"
+                        )
+
+                        validate_id_param!(
+                            attributes,
+                            :experience_id,
+                            "hotel.hotel_images.#{index}",
+                            allow_blank: true
+                        )
                     end
 
-                    params.require(:hotel).permit(
+                    hotel_payload.permit(
                         hotel_images: [
                             :image,
                             :experience_id,
@@ -267,7 +359,18 @@ module Api
                 end
 
                 def hotel_params
-                 params.require(:hotel).permit(
+                 validate_scalar_params!(
+                    hotel_payload,
+                    "hotel",
+                    except: NESTED_ATTRIBUTES
+                    )
+                 validate_id_param!(
+                    hotel_payload,
+                    :prefecture_id,
+                    "hotel"
+                    )
+
+                 hotel_payload.permit(
                     :name,
                     :prefecture_id,
                     :address,
