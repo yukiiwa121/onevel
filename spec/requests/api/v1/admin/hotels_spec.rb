@@ -4177,6 +4177,302 @@ RSpec.describe "Admin Hotels API", type: :request do
           expect(hotel.website_url).to be_nil
         end
       end
+      context "FAQを登録する場合" do
+        before do
+          post "/api/v1/login",
+              params: {
+                email: admin.email,
+                password: password
+              },
+              as: :json
+
+          expect(response).to have_http_status(:ok)
+        end
+
+        it "複数のFAQを同時に登録できる" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります",
+                  sort_order: 1
+                },
+                "1" => {
+                  question: "犬用の食器はありますか？",
+                  answer: "客室に用意しています",
+                  sort_order: 2
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(1)
+            .and change(HotelFaq, :count).by(2)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+
+          expect(
+            hotel.hotel_faqs.order(:sort_order, :id)
+              .pluck(:question, :answer, :sort_order)
+          ).to eq([
+            ["駐車場はありますか？", "無料駐車場があります", 1],
+            ["犬用の食器はありますか？", "客室に用意しています", 2]
+          ])
+        end
+
+        it "表示順を省略した場合は初期値1で登録される" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(1)
+            .and change(HotelFaq, :count).by(1)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+
+          expect(hotel.hotel_faqs.first.sort_order).to eq(1)
+        end
+
+        {
+          0 => "must be greater than or equal to 1",
+          -1 => "must be greater than or equal to 1",
+          1.5 => "must be an integer"
+        }.each do |value, message|
+          it "表示順に#{value}を指定した場合は登録できない" do
+            params = valid_params.deep_merge(
+              hotel: {
+                hotel_faqs: {
+                  "0" => {
+                    question: "駐車場はありますか？",
+                    answer: "無料駐車場があります",
+                    sort_order: value
+                  }
+                }
+              }
+            )
+
+            expect {
+              post "/api/v1/admin/hotels",
+                  params: params,
+                  as: :json
+            }.to change(Hotel, :count).by(0)
+              .and change(HotelFaq, :count).by(0)
+
+            expect(response).to have_http_status(
+              :unprocessable_content
+            )
+
+            json = JSON.parse(response.body)
+
+            expect(json["errors"]).to include(
+              {
+                "field" => "hotel.hotel_faqs.0.sort_order",
+                "message" => message
+              }
+            )
+          end
+        end
+
+        it "表示順が重複していても登録できる" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります",
+                  sort_order: 1
+                },
+                "1" => {
+                  question: "犬用の食器はありますか？",
+                  answer: "客室に用意しています",
+                  sort_order: 1
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(1)
+            .and change(HotelFaq, :count).by(2)
+
+          expect(response).to have_http_status(:created)
+
+          json = JSON.parse(response.body)
+          hotel = Hotel.find(json["hotel"]["id"])
+
+          expect(
+            hotel.hotel_faqs.order(:id).pluck(:sort_order)
+          ).to eq([1, 1])
+        end
+
+        it "FAQを配列で送信した場合は400を返す" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: [
+                {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります"
+                }
+              ]
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "FAQの送信形式が正しくありません"
+            }
+          )
+        end
+
+        it "FAQのインデックスが不正な場合は400を返す" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "invalid" => {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります"
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "FAQのデータ形式が正しくありません"
+            }
+          )
+        end
+
+        it "FAQの個別データ形式が不正な場合は400を返す" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_faqs: {
+                "0" => "invalid"
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(:bad_request)
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "request",
+              "message" => "FAQのデータ形式が正しくありません"
+            }
+          )
+        end
+
+        it "2件目のFAQ登録に失敗した場合は登録済みの関連データもロールバックする" do
+          params = valid_params.deep_merge(
+            hotel: {
+              hotel_experiences: {
+                "0" => {
+                  experience_id: dog_run.id,
+                  description: "広いドッグランがあります"
+                }
+              },
+              hotel_dog_acceptances: {
+                "0" => {
+                  dog_breed_id: golden_retriever.id,
+                  accepted: true
+                }
+              },
+              hotel_faqs: {
+                "0" => {
+                  question: "駐車場はありますか？",
+                  answer: "無料駐車場があります",
+                  sort_order: 1
+                },
+                "1" => {
+                  question: "",
+                  answer: "客室に用意しています",
+                  sort_order: 2
+                }
+              }
+            }
+          )
+
+          expect {
+            post "/api/v1/admin/hotels",
+                params: params,
+                as: :json
+          }.to change(Hotel, :count).by(0)
+            .and change(HotelExperience, :count).by(0)
+            .and change(HotelDogAcceptance, :count).by(0)
+            .and change(HotelFaq, :count).by(0)
+
+          expect(response).to have_http_status(
+            :unprocessable_content
+          )
+
+          json = JSON.parse(response.body)
+
+          expect(json["errors"]).to include(
+            {
+              "field" => "hotel.hotel_faqs.1.question",
+              "message" => "can't be blank"
+            }
+          )
+        end
+      end
     end
   end
 end
