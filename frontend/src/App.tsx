@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage'
 import AdminRoute from './components/auth/AdminRoute'
 import ForbiddenPage from './pages/ForbiddenPage'
 import DashboardPage from './pages/admin/DashboardPage'
+import HotelCreatePage from './pages/admin/HotelCreatePage'
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
       <Route path="/admin" element={<AdminRoute />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="hotels/new" element={<HotelCreatePage />} />
       </Route> 
     </Routes>
   )
