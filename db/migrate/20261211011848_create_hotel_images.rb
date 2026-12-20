@@ -9,14 +9,14 @@ class CreateHotelImages < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :hotel_images, [:hotel_id, :sort_order]
+    add_index :hotel_images, [ :hotel_id, :sort_order ]
 
     add_index :hotel_images,
               :hotel_id,
               unique: true,
               where: "is_primary = TRUE",
               name: "index_hotel_images_on_primary_hotel"
-    
+
     add_check_constraint :hotel_images,
                          "sort_order >= 1",
                          name: "hotel_images_sort_order_check"

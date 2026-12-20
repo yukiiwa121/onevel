@@ -19,7 +19,7 @@ RSpec.describe User, type: :model do
   end
 
   describe "名前のバリデーション" do
-    [nil, "", "   "].each do |value|
+    [ nil, "", "   " ].each do |value|
       it "名前が#{value.inspect}の場合は無効である" do
         user.name = value
 
@@ -49,7 +49,7 @@ RSpec.describe User, type: :model do
   end
 
   describe "メールアドレスのバリデーション" do
-    [nil, "", "   "].each do |value|
+    [ nil, "", "   " ].each do |value|
       it "メールアドレスが#{value.inspect}の場合は無効である" do
         user.email = value
 
@@ -398,7 +398,7 @@ RSpec.describe User, type: :model do
       end
     end
 
-    [nil, "", "invalid", -1, 3].each do |value|
+    [ nil, "", "invalid", -1, 3 ].each do |value|
       it "roleが#{value.inspect}の場合は無効である" do
         user.role = value
 

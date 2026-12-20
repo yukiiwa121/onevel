@@ -4,7 +4,7 @@ class Api::V1::PrefecturesController < ApplicationController
 
         render json: {
             prefectures: prefectures.as_json(
-                only: [:id, :name, :region])
+                only: [ :id, :name, :region ])
             }, status: :ok
     end
 end

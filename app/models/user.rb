@@ -4,7 +4,7 @@ class User < ApplicationRecord
     enum :role, {
         member: 0,
         operator: 1,
-        admin: 2,
+        admin: 2
     }, default: :member, validate: true, prefix: true
 
     normalizes :email, with: ->(email) { email.strip.downcase }
@@ -16,5 +16,4 @@ class User < ApplicationRecord
                length: { maximum: 255 }
 
     validates :password, length: { minimum: 10 }, allow_nil: true
-
 end

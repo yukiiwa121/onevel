@@ -10,7 +10,7 @@ class CreateHotelExperiences < ActiveRecord::Migration[8.0]
     end
 
     add_index :hotel_experiences,
-               [:hotel_id, :experience_id],
+               [ :hotel_id, :experience_id ],
                unique: true
   end
 end

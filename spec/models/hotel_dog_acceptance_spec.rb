@@ -138,10 +138,10 @@ RSpec.describe HotelDogAcceptance, type: :model do
 
   describe "acceptedの値の検証" do
     [
-      [true, true],
-      [false, false],
-      ["true", true],
-      ["false", false]
+      [ true, true ],
+      [ false, false ],
+      [ "true", true ],
+      [ "false", false ]
     ].each do |value, expected|
       it "#{value.inspect}は有効である" do
         hotel_dog_acceptance.accepted = value
@@ -187,7 +187,7 @@ RSpec.describe HotelDogAcceptance, type: :model do
       expect(hotel_dog_acceptance).to be_valid
     end
 
-    [1, 2, "3", 2_147_483_647].each do |value|
+    [ 1, 2, "3", 2_147_483_647 ].each do |value|
       it "#{value.inspect}は有効である" do
         hotel_dog_acceptance.max_dogs = value
 
@@ -201,7 +201,7 @@ RSpec.describe HotelDogAcceptance, type: :model do
       end
     end
 
-    [0, -1, 1.5, 2_147_483_648].each do |value|
+    [ 0, -1, 1.5, 2_147_483_648 ].each do |value|
       it "#{value.inspect}は無効である" do
         hotel_dog_acceptance.max_dogs = value
 
@@ -280,7 +280,7 @@ RSpec.describe HotelDogAcceptance, type: :model do
 
       expect(hotel_dog_acceptance).not_to be_valid
 
-      [:max_dogs, :weight_limit, :notes].each do |attribute|
+      [ :max_dogs, :weight_limit, :notes ].each do |attribute|
         expect(
           hotel_dog_acceptance.errors[attribute]
         ).to include(

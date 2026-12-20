@@ -16,15 +16,15 @@ class HotelImage < ApplicationRecord
     validates :sort_order, numericality: {
         only_integer: true,
         greater_than_or_equal_to: 1,
-        less_than_or_equal_to: 2_147_483_647}
-    
-    validates :is_primary, inclusion: { in: [true, false] }
+        less_than_or_equal_to: 2_147_483_647 }
+
+    validates :is_primary, inclusion: { in: [ true, false ] }
     validate :validate_is_primary_value
 
     validates :hotel_id,
                uniqueness: {
                     conditions: -> { where(is_primary: true) },
-                    message: "メイン画像はすでに登録されています"},
+                    message: "メイン画像はすでに登録されています" },
                     if: :is_primary?
 
     validate :validate_image
@@ -35,7 +35,7 @@ class HotelImage < ApplicationRecord
 
     def validate_image
         unless image.attached?
-            errors.add(:image, "を添付してください" )
+            errors.add(:image, "を添付してください")
             return
         end
 
@@ -44,7 +44,7 @@ class HotelImage < ApplicationRecord
         end
 
         if image.byte_size > MAX_FILE_SIZE
-          errors.add(:image, "ファイル容量は5MB以下にしてください" )
+          errors.add(:image, "ファイル容量は5MB以下にしてください")
         end
     end
 
@@ -67,9 +67,9 @@ class HotelImage < ApplicationRecord
     end
 
     def validate_is_primary_value
-        return if [true, false, "true", "false"].include?(
+        return if [ true, false, "true", "false" ].include?(
             is_primary_before_type_cast)
-        
+
         errors.add(
             :is_primary,
             "メイン画像の指定はtrueまたはfalseで指定してください")

@@ -16,11 +16,11 @@ module Api
                                 id: user.id,
                                 name: user.name,
                                 email: user.email,
-                                role: user.role}
+                                role: user.role }
                             }, status: :ok
                     else
                         render json: {
-                            error: "メールアドレスまたはパスワードが正しくありません"},
+                            error: "メールアドレスまたはパスワードが正しくありません" },
                             status: :unauthorized
                     end
                 end
@@ -32,7 +32,7 @@ module Api
 
                     unless user
                         return render json: {
-                            error: "ログインが必要です"}, 
+                            error: "ログインが必要です" },
                             status: :unauthorized
                     end
 
@@ -41,7 +41,7 @@ module Api
                             id: user.id,
                             name: user.name,
                             email: user.email,
-                            role: user.role}
+                            role: user.role }
                         }, status: :ok
                 end
 
@@ -51,7 +51,7 @@ module Api
                     reset_session
 
                     render json: {
-                        message: "ログアウトしました"},
+                        message: "ログアウトしました" },
                         status: :ok
                 end
         end

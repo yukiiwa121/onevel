@@ -1,14 +1,14 @@
-# This file should ensure the existence of records required to run the application in every environment (production,
-# development, test). The code here should be idempotent so that it can be executed at any point in every environment.
-# The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
-#
-# Example:
-#
-#   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
-#     MovieGenre.find_or_create_by!(name: genre_name)
-#   end
+ # This file should ensure the existence of records required to run the application in every environment (production,
+ # development, test). The code here should be idempotent so that it can be executed at any point in every environment.
+ # The data can then be loaded with the bin/rails db:seed command (or created alongside the database with db:setup).
+ #
+ # Example:
+ #
+ #   ["Action", "Comedy", "Drama", "Horror"].each do |genre_name|
+ #     MovieGenre.find_or_create_by!(name: genre_name)
+ #   end
 
-# 都道府県マスターデータ
+ # 都道府県マスターデータ
  prefectures = {
     hokkaido: %w[
         北海道
@@ -45,7 +45,7 @@
 
     puts "都道府県マスターデータ: #{Prefecture.count}件"
 
-# 体験カテゴリーマスターデータ
+ # 体験カテゴリーマスターデータ
  experiences = [
     { name: "ドッグラン・アジリティ", slug: "dog-run" },
     { name: "森林散策・ウォーキング", slug: "walking" },
@@ -61,7 +61,7 @@
 
  puts "体験カテゴリーマスターデータ: #{Experience.count}件"
 
-# 犬種マスターデータ
+ # 犬種マスターデータ
  dog_breeds = {
 small: %w[
     チワワ

@@ -9,11 +9,10 @@ class CreateHotelFaqs < ActiveRecord::Migration[8.0]
       t.timestamps
     end
 
-    add_index :hotel_faqs, [:hotel_id, :sort_order]
+    add_index :hotel_faqs, [ :hotel_id, :sort_order ]
 
     add_check_constraint :hotel_faqs,
                           "sort_order >= 1",
                           name: "hotel_faqs_sort_order_check"
-
   end
 end

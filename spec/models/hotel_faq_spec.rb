@@ -42,7 +42,7 @@ RSpec.describe HotelFaq, type: :model do
   end
 
   describe "質問のバリデーション" do
-    [nil, "", "   "].each do |value|
+    [ nil, "", "   " ].each do |value|
       it "質問が#{value.inspect}の場合は無効である" do
         hotel_faq.question = value
 
@@ -55,7 +55,7 @@ RSpec.describe HotelFaq, type: :model do
   end
 
   describe "回答のバリデーション" do
-    [nil, "", "   "].each do |value|
+    [ nil, "", "   " ].each do |value|
       it "回答が#{value.inspect}の場合は無効である" do
         hotel_faq.answer = value
 
@@ -76,7 +76,7 @@ RSpec.describe HotelFaq, type: :model do
       expect(hotel_faq.reload.sort_order).to eq(1)
     end
 
-    [1, 2, "3", 2_147_483_647].each do |value|
+    [ 1, 2, "3", 2_147_483_647 ].each do |value|
       it "#{value.inspect}は有効である" do
         hotel_faq.sort_order = value
 
@@ -90,7 +90,7 @@ RSpec.describe HotelFaq, type: :model do
       end
     end
 
-    [nil, 0, -1, 1.5, 2_147_483_648].each do |value|
+    [ nil, 0, -1, 1.5, 2_147_483_648 ].each do |value|
       it "#{value.inspect}は無効である" do
         hotel_faq.sort_order = value
 

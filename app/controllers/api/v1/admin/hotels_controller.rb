@@ -35,7 +35,6 @@ module Api
                     end
 
                     Hotel.transaction do
-
                         error_prefix = "hotel"
 
                         hotel.save!
@@ -104,9 +103,9 @@ module Api
                             error: "宿の登録に失敗しました",
                             errors: e.record.errors.map do |error|
                             { field: "#{error_prefix}.#{error.attribute}",
-                              message: error.message}
+                              message: error.message }
                             end
-                        },status: :unprocessable_content
+                        }, status: :unprocessable_content
                         ensure
                             unless registration_completed
                                 cleanup_uploaded_blobs(uploaded_blobs)
@@ -115,20 +114,20 @@ module Api
 
                 private
 
-                def validate_id_param!(payload, attribute,prefix, allow_blank: false)
+                def validate_id_param!(payload, attribute, prefix, allow_blank: false)
                     value = payload[attribute]
 
                     return if allow_blank && (value.nil? || value == "")
 
                     valid = case value
-                            when Integer
+                    when Integer
                                 value.between?(1, MAX_BIGINT_ID)
-                            when String
+                    when String
                                 value.match?(/\A[1-9][0-9]{0,18}\z/) &&
                                 value.to_i <= MAX_BIGINT_ID
-                            else
+                    else
                                 false
-                            end
+                    end
                     return if valid
 
                     raise ActionController::BadRequest,
@@ -252,7 +251,7 @@ module Api
                             :accepted,
                             :max_dogs,
                             :weight_limit,
-                            :notes]
+                            :notes ]
                         ).fetch(
                             :hotel_dog_acceptances,
                             ActionController::Parameters.new)
@@ -285,7 +284,7 @@ module Api
                         hotel_faqs: [
                             :question,
                             :answer,
-                            :sort_order]
+                            :sort_order ]
                             ).fetch(
                                 :hotel_faqs,
                                 ActionController::Parameters.new)
@@ -327,7 +326,7 @@ module Api
                             :experience_id,
                             :caption,
                             :sort_order,
-                            :is_primary]
+                            :is_primary ]
                             ).fetch(
                                 :hotel_images,
                                 ActionController::Parameters.new)
@@ -477,26 +476,26 @@ module Api
                             "",
                             access: :sequential,
                             fail_on: :warning)
-                        
+
                         if decoded_image.width * decoded_image.height >
                             HotelImage::MAX_IMAGE_PIXELS
 
                           hotel_image.errors.add(
                             :image,
                             "画像は4000万画素以下にしてください")
-                        
+
                             raise ActiveRecord::RecordInvalid.new(hotel_image)
                         end
 
                         decoded_image.avg
-                     
+
                     rescue Vips::Error
                         hotel_image.errors.add(
                             :image,
                             "正常な画像ファイルを添付してください")
-                        
+
                          raise ActiveRecord::RecordInvalid.new(hotel_image)
-                    
+
                     ensure
                         io.rewind
                     end

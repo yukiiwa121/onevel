@@ -155,11 +155,11 @@ RSpec.describe HotelImage, type: :model do
     end
 
     [
-      [5_242_880, true],
-      [5_242_881, false]
+      [ 5_242_880, true ],
+      [ 5_242_881, false ]
     ].each do |byte_size, expected|
       it "#{byte_size}バイトの画像の有効性は#{expected}である" do
-        Tempfile.create(["hotel-image-size", ".jpg"]) do |file|
+        Tempfile.create([ "hotel-image-size", ".jpg" ]) do |file|
           file.binmode
 
           file.write(
@@ -265,7 +265,7 @@ RSpec.describe HotelImage, type: :model do
       expect(hotel_image.reload.sort_order).to eq(1)
     end
 
-    [1, 2, "3", 2_147_483_647].each do |value|
+    [ 1, 2, "3", 2_147_483_647 ].each do |value|
       it "#{value.inspect}は有効である" do
         hotel_image.sort_order = value
 
@@ -279,7 +279,7 @@ RSpec.describe HotelImage, type: :model do
       end
     end
 
-    [nil, 0, -1, 1.5, 2_147_483_648].each do |value|
+    [ nil, 0, -1, 1.5, 2_147_483_648 ].each do |value|
       it "#{value.inspect}は無効である" do
         hotel_image.sort_order = value
 
@@ -314,10 +314,10 @@ RSpec.describe HotelImage, type: :model do
     end
 
     [
-      [true, true],
-      [false, false],
-      ["true", true],
-      ["false", false]
+      [ true, true ],
+      [ false, false ],
+      [ "true", true ],
+      [ "false", false ]
     ].each do |value, expected|
       it "#{value.inspect}は有効である" do
         hotel_image.is_primary = value

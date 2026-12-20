@@ -12,7 +12,7 @@ class CreateHotelDogAcceptances < ActiveRecord::Migration[8.0]
     end
 
     add_index :hotel_dog_acceptances,
-               [:hotel_id, :dog_breed_id],
+               [ :hotel_id, :dog_breed_id ],
                unique: true
 
     add_check_constraint :hotel_dog_acceptances,

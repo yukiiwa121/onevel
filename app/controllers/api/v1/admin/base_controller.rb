@@ -11,7 +11,7 @@ module Api
                     return if current_user
 
                     render json: {
-                        error: "ログインが必要です"},
+                        error: "ログインが必要です" },
                         status: :unauthorized
                 end
 

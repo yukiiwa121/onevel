@@ -54,7 +54,7 @@ RSpec.describe "Api::V1::DogBreeds", type: :request do
 
       json = JSON.parse(response.body)
 
-      expect(json.keys).to eq(["dog_breeds"])
+      expect(json.keys).to eq([ "dog_breeds" ])
       expect(json["dog_breeds"].size).to eq(5)
     end
 

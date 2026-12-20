@@ -6,7 +6,7 @@ module Api
                     response.headers["Cache-Control"] = "no-store"
 
                     render json: {
-                        message: "管理者ダッシュボードへのアクセスが許可されました"},
+                        message: "管理者ダッシュボードへのアクセスが許可されました" },
                         status: :ok
                 end
             end

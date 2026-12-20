@@ -731,7 +731,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         )
       end
 
-      [0, -1, 1.5].each do |invalid_max_dogs|
+      [ 0, -1, 1.5 ].each do |invalid_max_dogs|
         it "最大頭数が#{invalid_max_dogs}の場合は登録できない" do
           valid_params[:hotel][:hotel_dog_acceptances] = {
             "0" => {
@@ -832,7 +832,7 @@ RSpec.describe "Admin Hotels API", type: :request do
           )
         )
       end
-      ["invalid", "abc", "1", "0"].each do |invalid_accepted|
+      [ "invalid", "abc", "1", "0" ].each do |invalid_accepted|
         it "受け入れ可否が#{invalid_accepted}の場合は登録できない" do
           valid_params[:hotel][:hotel_dog_acceptances] = {
             "0" => {
@@ -957,8 +957,8 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       [
-        ["valid.png", "image/png"],
-        ["valid.webp", "image/webp"]
+        [ "valid.png", "image/png" ],
+        [ "valid.webp", "image/webp" ]
       ].each do |filename, content_type|
         it "#{content_type}形式の画像を登録できる" do
           params = valid_params.deep_merge(
@@ -1033,9 +1033,9 @@ RSpec.describe "Admin Hotels API", type: :request do
           )
         ).to eq(
           [
-            ["宿の外観", 1, true],
-            ["客室", 2, false],
-            ["ドッグラン", 3, false]
+            [ "宿の外観", 1, true ],
+            [ "客室", 2, false ],
+            [ "ドッグラン", 3, false ]
           ]
         )
 
@@ -1174,7 +1174,7 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       it "5MBを超える画像は登録できない" do
-        Tempfile.create(["oversized", ".jpg"]) do |file|
+        Tempfile.create([ "oversized", ".jpg" ]) do |file|
           file.binmode
           file.truncate(HotelImage::MAX_FILE_SIZE + 1)
           file.flush
@@ -1405,7 +1405,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         )
       end
 
-      ["invalid", "abc", "1", "0"].each do |invalid_value|
+      [ "invalid", "abc", "1", "0" ].each do |invalid_value|
         it "メイン画像の指定値が#{invalid_value}の場合は登録できない" do
           params = valid_params.deep_merge(
             hotel: {
@@ -1438,7 +1438,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         end
       end
 
-      [0, -1, 1.5].each do |invalid_sort_order|
+      [ 0, -1, 1.5 ].each do |invalid_sort_order|
         it "表示順が#{invalid_sort_order}の場合は登録できない" do
           params = valid_params.deep_merge(
             hotel: {
@@ -1499,7 +1499,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         hotel = Hotel.find(json["hotel"]["id"])
 
         expect(hotel.hotel_images.count).to eq(2)
-        expect(hotel.hotel_images.pluck(:sort_order)).to eq([1, 1])
+        expect(hotel.hotel_images.pluck(:sort_order)).to eq([ 1, 1 ])
       end
 
       it "宿に登録された体験カテゴリーを画像に関連付けられる" do
@@ -1668,7 +1668,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         )
       end
 
-      ["invalid", "abc", "1", "0"].each do |invalid_value|
+      [ "invalid", "abc", "1", "0" ].each do |invalid_value|
         it "公開状態が#{invalid_value}の場合は登録できない" do
           params = valid_params.deep_merge(
             hotel: {
@@ -1921,7 +1921,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
         expect(
           hotel.hotel_images.order(:sort_order).pluck(:experience_id)
-        ).to eq([dog_run.id, nil])
+        ).to eq([ dog_run.id, nil ])
 
         expect(
           hotel.hotel_images.all? { |hotel_image|
@@ -2064,7 +2064,7 @@ RSpec.describe "Admin Hotels API", type: :request do
           )
         end
       end
-      [nil, ""].each do |value|
+      [ nil, "" ].each do |value|
         it "宿画像の体験カテゴリーIDに#{value.inspect}を指定しても登録できる" do
           params = valid_params.deep_merge(
             hotel: {
@@ -3053,7 +3053,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
       [
         "invalid",
-        ["invalid"],
+        [ "invalid" ],
         123,
         1.5,
         true,
@@ -3093,10 +3093,9 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
 
       [
-        ["invalid"],
+        [ "invalid" ],
         { invalid: "value" }
       ].each do |value|
-
         it "宿名に#{value.inspect}を指定した場合は登録できない" do
           params = valid_params.deep_merge(
             hotel: {
@@ -3275,7 +3274,7 @@ RSpec.describe "Admin Hotels API", type: :request do
         "9223372036854775808"
       ]
 
-      (invalid_ids + [nil, ""]).each do |value|
+      (invalid_ids + [ nil, "" ]).each do |value|
         it "都道府県IDに#{value.inspect}を指定した場合は登録できない" do
           params = valid_params.deep_merge(
             hotel: {
@@ -3573,8 +3572,8 @@ RSpec.describe "Admin Hotels API", type: :request do
         expect(response).to have_http_status(:ok)
       end
 
-      [:latitude, :longitude].each do |attribute|
-        [true, false].each do |value|
+      [ :latitude, :longitude ].each do |attribute|
+        [ true, false ].each do |value|
           it "#{attribute}に#{value.inspect}を指定した場合は登録できない" do
             params = valid_params.deep_merge(
               hotel: {
@@ -4009,7 +4008,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
           expect(response).to have_http_status(:ok)
         end
-        [:reservation_url, :website_url].each do |attribute|
+        [ :reservation_url, :website_url ].each do |attribute|
           [
             "https://example.com",
             "http://example.com",
@@ -4043,7 +4042,7 @@ RSpec.describe "Admin Hotels API", type: :request do
             end
           end
         end
-        [:reservation_url, :website_url].each do |attribute|
+        [ :reservation_url, :website_url ].each do |attribute|
           [
             "example.com",
             "https://",
@@ -4223,8 +4222,8 @@ RSpec.describe "Admin Hotels API", type: :request do
             hotel.hotel_faqs.order(:sort_order, :id)
               .pluck(:question, :answer, :sort_order)
           ).to eq([
-            ["駐車場はありますか？", "無料駐車場があります", 1],
-            ["犬用の食器はありますか？", "客室に用意しています", 2]
+            [ "駐車場はありますか？", "無料駐車場があります", 1 ],
+            [ "犬用の食器はありますか？", "客室に用意しています", 2 ]
           ])
         end
 
@@ -4327,7 +4326,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
           expect(
             hotel.hotel_faqs.order(:id).pluck(:sort_order)
-          ).to eq([1, 1])
+          ).to eq([ 1, 1 ])
         end
 
         it "FAQを配列で送信した場合は400を返す" do

@@ -35,7 +35,7 @@ RSpec.describe "Api::V1::Prefectures", type: :request do
 
       json = JSON.parse(response.body)
 
-      expect(json.keys).to eq(["prefectures"])
+      expect(json.keys).to eq([ "prefectures" ])
       expect(json["prefectures"].size).to eq(4)
     end
 

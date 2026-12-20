@@ -108,7 +108,7 @@ RSpec.describe Hotel, type: :model do
       )
     end
 
-    [nil, "", "   "].each do |value|
+    [ nil, "", "   " ].each do |value|
       it "宿名が#{value.inspect}の場合は無効である" do
         hotel.name = value
 
@@ -181,7 +181,7 @@ RSpec.describe Hotel, type: :model do
       latitude: 90,
       longitude: 180
     }.each do |attribute, limit|
-      [nil, -limit, 0, limit, "35.1234567"].each do |value|
+      [ nil, -limit, 0, limit, "35.1234567" ].each do |value|
         it "#{attribute}の#{value.inspect}は有効である" do
           hotel.public_send("#{attribute}=", value)
 
@@ -214,7 +214,7 @@ RSpec.describe Hotel, type: :model do
         end
       end
 
-      [true, false].each do |value|
+      [ true, false ].each do |value|
         it "#{attribute}に#{value}を指定できない" do
           hotel.public_send("#{attribute}=", value)
 
@@ -254,10 +254,10 @@ RSpec.describe Hotel, type: :model do
 
     attributes.each do |attribute|
       [
-        [true, true],
-        [false, false],
-        ["true", true],
-        ["false", false]
+        [ true, true ],
+        [ false, false ],
+        [ "true", true ],
+        [ "false", false ]
       ].each do |value, expected|
         it "#{attribute}の#{value.inspect}は有効である" do
           hotel.public_send("#{attribute}=", value)
@@ -272,7 +272,7 @@ RSpec.describe Hotel, type: :model do
         end
       end
 
-      [nil, "", "invalid", "1", 0].each do |value|
+      [ nil, "", "invalid", "1", 0 ].each do |value|
         it "#{attribute}の#{value.inspect}は無効である" do
           hotel.public_send("#{attribute}=", value)
 
@@ -286,7 +286,7 @@ RSpec.describe Hotel, type: :model do
   end
 
   describe "URLの検証" do
-    [:reservation_url, :website_url].each do |attribute|
+    [ :reservation_url, :website_url ].each do |attribute|
       [
         nil,
         "",
@@ -467,7 +467,7 @@ RSpec.describe Hotel, type: :model do
       large_dog: :accepts_large_dogs,
       giant_dog: :accepts_giant_dogs
     }.each do |breed_name, attribute|
-      [true, false].each do |accepted|
+      [ true, false ].each do |accepted|
         it "#{breed_name}の個別設定がなければサイズ別の#{accepted}を返す" do
           dog_breed = public_send(breed_name)
 
@@ -619,7 +619,7 @@ RSpec.describe Hotel, type: :model do
         size: :large
       )
 
-      [large_dog, labrador].each do |dog_breed|
+      [ large_dog, labrador ].each do |dog_breed|
         HotelDogAcceptance.create!(
           hotel: hotel,
           dog_breed: dog_breed,

@@ -4,7 +4,7 @@ class Api::V1::DogBreedsController < ApplicationController
 
         render json: {
             dog_breeds: dog_breeds.as_json(
-                only: [:id, :name, :size])
+                only: [ :id, :name, :size ])
             }, status: :ok
     end
 end

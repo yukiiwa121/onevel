@@ -4,7 +4,7 @@ class Api::V1::ExperiencesController < ApplicationController
 
         render json: {
             experiences: experiences.as_json(
-                only: [:id, :name, :slug])
+                only: [ :id, :name, :slug ])
             }, status: :ok
     end
 end

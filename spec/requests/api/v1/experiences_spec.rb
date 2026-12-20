@@ -40,7 +40,7 @@ RSpec.describe "Api::V1::Experiences", type: :request do
 
       json = JSON.parse(response.body)
 
-      expect(json.keys).to eq(["experiences"])
+      expect(json.keys).to eq([ "experiences" ])
       expect(json["experiences"].size).to eq(3)
     end
 

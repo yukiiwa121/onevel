@@ -57,7 +57,7 @@ class Hotel < ApplicationRecord
               :accepts_large_dogs,
               :accepts_giant_dogs,
               :published,
-              inclusion: { in: [true, false] }
+              inclusion: { in: [ true, false ] }
 
     validate :validate_published_images, if: :published?
     validate :validate_published_dog_acceptance, if: :published?
@@ -66,7 +66,7 @@ class Hotel < ApplicationRecord
     validate :validate_urls
 
     scope :published, -> { where(published: true) }
-    scope :unpublished, -> { where(published: false)}
+    scope :unpublished, -> { where(published: false) }
 
     def accepts_dog_breed?(dog_breed)
         acceptance = hotel_dog_acceptances.find_by(
@@ -158,12 +158,11 @@ class Hotel < ApplicationRecord
         DOG_ACCEPTANCE_ATTRIBUTES.each do |attribute|
             value = read_attribute_before_type_cast(attribute)
 
-            next if [true, false, "true", "false"].include?(value)
+            next if [ true, false, "true", "false" ].include?(value)
 
             errors.add(
                 attribute,
                 "受け入れ可否はtrueまたはfalseで指定してください")
         end
     end
-
 end
