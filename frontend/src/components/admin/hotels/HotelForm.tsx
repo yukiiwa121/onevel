@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import {useNavigate } from 'react-router'
+import { useState, useRef } from 'react'
+import { useNavigate } from 'react-router'
 import type { FormEvent } from 'react'
 import type { HotelFormData, HotelExperienceFormData, HotelImageFormData, } from '../../../types/hotel'
 import type { HotelMasterData } from '../../../types/master'
@@ -14,6 +14,11 @@ import FaqSection from './FaqSection'
 import HotelImageSection from './HotelImageSection'
 import PublishSection from './PublishSection'
 import HotelFormActions from './HotelFormActions'
+import { createHotel, HotelApiError } from '../../../api/hotels'
+
+import type{
+        HotelCreateResponse,
+        HotelFieldError,} from '../../../types/hotel'
 
 type HotelFormProps = {
     masterData: HotelMasterData
@@ -77,8 +82,19 @@ function HotelForm({
     const [isImageValidating, setIsImageValidating] =
         useState(false)
 
-    const [submitMessage, setSubmitMessage] =
+    const [isSubmitting, setIsSubmitting] =
+        useState(false)
+    
+    const [errorMessage, setErrorMessage] =
         useState('')
+
+    const [fieldErrors, setFieldErrors] =
+        useState<HotelFieldError[]>([])
+
+    const [createdHotel, setCreatedHotel] =
+        useState<HotelCreateResponse | null>(null)
+
+    const submittingRef = useRef(false)
 
     // 入力値の更新
     function updateField<K extends keyof HotelFormData>(
@@ -141,6 +157,13 @@ function HotelForm({
 
     // キャンセル処理
     function handleCancel() {
+        if (submittingRef.current) return
+
+        if (createdHotel !== null) {
+            navigate('/admin/dashboard')
+            return
+        }
+
         const confirmed = window.confirm(
             '登録キャンセルしますか？\n' +
             '入力した内容は保存されません。',
@@ -151,17 +174,46 @@ function HotelForm({
         navigate('/admin/dashboard')
     }
 
-    function handleSubmit(
+    async function handleSubmit(
         event: FormEvent<HTMLFormElement>,
     ) {
         event.preventDefault()
 
-        if (isImageValidating) return
+        //二重送信・画像処理検証中・登録完了後の送信を防止
+        if (
+            submittingRef.current ||
+            isImageValidating ||
+            createdHotel !== null
+        ) { 
+            return
+        }
 
-        setSubmitMessage(
-            '入力内容を確認しました。' +
-            '宿登録APIとの連携は次工程'
-        )
+        submittingRef.current = true
+        setIsSubmitting(true)
+        setErrorMessage('')
+        setFieldErrors([])
+
+        try {
+            const response = await createHotel(formData)
+
+            setCreatedHotel(response)
+        } catch (error) {
+            if (error instanceof HotelApiError) {
+                setErrorMessage(error.message)
+                setFieldErrors(error.errors)
+
+            } else if (error instanceof Error) {
+                setErrorMessage(error.message)
+
+            } else {
+                setErrorMessage(
+                    '宿の登録に失敗しました',
+                )
+            }
+        } finally {
+            submittingRef.current = false
+            setIsSubmitting(false)
+        }
     }
 
     const selectedExperiences =
@@ -172,90 +224,184 @@ function HotelForm({
             ),
         )
 
+    if (createdHotel !== null) {
+            return (
+                <section
+                    className="rounded-xl border border-green-200
+                            bg-white p-8 shadow-sm">
+
+                    <h2
+                        role="status"
+                        className="mb-4 text-center text-2xl
+                                font-bold text-green-800">
+                        {createdHotel.message}
+                    </h2>
+
+                    <p className="mb-6 text-center text-gray-600">
+                        宿泊施設の登録が完了しました。
+                    </p>
+
+                    <dl className="space-y-4 rounded-lg
+                                bg-green-50 p-6">
+
+                        <div>
+                            <dt className="text-sm text-gray-600">
+                                宿ID
+                            </dt>
+                            <dd className="font-medium text-gray-800">
+                                {createdHotel.hotel.id}
+                            </dd>
+                        </div>
+
+                        <div>
+                            <dt className="text-sm text-gray-600">
+                                宿名
+                            </dt>
+                            <dd className="font-medium text-gray-800">
+                                {createdHotel.hotel.name}
+                            </dd>
+                        </div>
+
+                        <div>
+                            <dt className="text-sm text-gray-600">
+                                公開状態
+                            </dt>
+                            <dd className="font-medium text-gray-800">
+                                {createdHotel.hotel.published
+                                    ? '公開'
+                                    : '非公開'}
+                            </dd>
+                        </div>
+
+                    </dl>
+
+                    <div className="mt-8 flex justify-center">
+                        <button
+                            type="button"
+                            onClick={handleCancel}
+                            className="rounded-lg bg-green-700
+                                    px-8 py-3 font-medium
+                                    text-white hover:bg-green-800">
+                            ダッシュボードへ戻る
+                        </button>
+                    </div>
+
+                </section>
+            )
+        }
+
     return (
         <form
             className="space-y-6"
             onSubmit={handleSubmit}>
 
-            <BasicInfoSection
-                formData={formData}
-                prefectures={masterData.prefectures}
-                onChange={updateField}
-            />
+            <fieldset
+                disabled={isSubmitting || isImageValidating}
+                className="min-w-0 space-y-6">
 
-            <ExperienceSection
-                experiences={masterData.experiences}
-                selectedExperiences={formData.hotel_experiences}
-                onChange={updateExperiences}
-            />
+                <BasicInfoSection
+                    formData={formData}
+                    prefectures={masterData.prefectures}
+                    onChange={updateField}
+                />
 
-            <DogAcceptanceSection
-                formData={formData}
-                dogBreeds={masterData.dog_breeds}
-                onSizeChange={updateField}
-                onBreedChange={(acceptances) =>
-                    updateField(
-                        'hotel_dog_acceptances',
-                        acceptances,
-                    )
-                }
-            />
+                <ExperienceSection
+                    experiences={masterData.experiences}
+                    selectedExperiences={formData.hotel_experiences}
+                    onChange={updateExperiences}
+                />
 
-            <DogStaySection
-                formData={formData}
-                onChange={updateField}
-            />
+                <DogAcceptanceSection
+                    formData={formData}
+                    dogBreeds={masterData.dog_breeds}
+                    onSizeChange={updateField}
+                    onBreedChange={(acceptances) =>
+                        updateField(
+                            'hotel_dog_acceptances',
+                            acceptances,
+                        )
+                    }
+                />
 
-            <RoomPriceSection
-                formData={formData}
-                onChange={updateField}
-            />
+                <DogStaySection
+                    formData={formData}
+                    onChange={updateField}
+                />
 
-            <DogFacilitiesSection
-                formData={formData}
-                onChange={updateField}
-            />
+                <RoomPriceSection
+                    formData={formData}
+                    onChange={updateField}
+                />
 
-            <FacilitiesSection
-                formData={formData}
-                onChange={updateField}
-            />
+                <DogFacilitiesSection
+                    formData={formData}
+                    onChange={updateField}
+                />
 
-            <FaqSection
-                faqs={formData.hotel_faqs}
-                onChange={(faqs) =>
-                    updateField('hotel_faqs', faqs)
-                }
-            />
+                <FacilitiesSection
+                    formData={formData}
+                    onChange={updateField}
+                />
 
-            <HotelImageSection
-                images={formData.hotel_images}
-                experiences={selectedExperiences}
-                onChange={updateImages}
-                isValidating={isImageValidating}
-                onValidatingChange={setIsImageValidating}
-            />
+                <FaqSection
+                    faqs={formData.hotel_faqs}
+                    onChange={(faqs) =>
+                        updateField('hotel_faqs', faqs)
+                    }
+                />
 
-            <PublishSection
-                published={formData.published}
-                onChange={(published) => 
-                    updateField('published', published)
-                }
-            />
+                <HotelImageSection
+                    images={formData.hotel_images}
+                    experiences={selectedExperiences}
+                    onChange={updateImages}
+                    isValidating={isImageValidating}
+                    onValidatingChange={setIsImageValidating}
+                />
 
-            {submitMessage && (
-                <p
-                    role="status"
-                    className="rounded-lg border border-green-200 
-                               bg-green-50 p-4 text-sm text-green-800">
-                            {submitMessage}
-                </p>
+                <PublishSection
+                    published={formData.published}
+                    onChange={(published) => 
+                        updateField('published', published)
+                    }
+                />
+
+            </fieldset>
+
+            {errorMessage && (
+                <section
+                    role="alert"
+                    className="rounded-xl border border-red-200
+                            bg-red-50 p-6">
+
+                    <h2 className="mb-2 font-bold text-red-800">
+                        宿の登録エラー
+                    </h2>
+
+                    <p className="text-sm text-red-700">
+                        {errorMessage}
+                    </p>
+
+                    {fieldErrors.length > 0 && (
+                        <ul className="mt-3 list-disc
+                                    space-y-1 pl-5
+                                    text-sm text-red-700">
+
+                            {fieldErrors.map((error, index) => (
+                                <li key={`${error.field}-${index}`}>
+                                    {error.message}
+                                </li>
+                            ))}
+
+                        </ul>
+                    )}
+
+                </section>
             )}
 
             <HotelFormActions
                 published={formData.published}
                 isImageValidating={isImageValidating}
-                isSubmitting={false}
+                isSubmitting={isSubmitting}
                 onCancel={handleCancel}
             />
 
