@@ -46,6 +46,7 @@ RSpec.describe "Admin Dashboard API", type: :request do
         get "/api/v1/admin/dashboard", as: :json
 
         expect(response).to have_http_status(:ok)
+        expect(response.headers["Cache-Control"]).to include("no-store")
 
         json = JSON.parse(response.body)
 

@@ -22,7 +22,7 @@ RSpec.describe "Sessions API", type: :request do
                password: password
              },
              as: :json
-             
+
         expect(response).to have_http_status(:ok)
 
         json = JSON.parse(response.body)

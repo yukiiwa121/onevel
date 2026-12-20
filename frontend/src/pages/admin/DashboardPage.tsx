@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useEffect, useState } from 'react'
 import Header from '../../components/common/Header'
 import { getAdminDashboard, AdminApiError } from '../../api/admin'
@@ -318,14 +319,17 @@ function DashboardPage() {
                                 </h2>
                             </div>
 
-                            <button
-                                type="button"
-                                disabled
-                                className="mt-auto w-full cursor-not-allowed rounded-lg
-                                        bg-gray-100 px-6 py-3 font-medium
-                                        text-gray-500">
-                                新規登録（準備中）
-                            </button>
+                            <Link
+                                to="/admin/hotels/new"
+                                className="mt-auto inline-flex w-full items-center
+                                           justify-center rounded-lg bg-green-700
+                                           px-6 py-3 font-medium text-white
+                                           transition-colors hover:bg-green-800
+                                           focus-visible:outline-2
+                                           focus-visible:outline-offset2
+                                           focus-visible:outline-green-700">
+                                宿を新規登録する
+                            </Link>
                         </section>
                     </div>
                 )}

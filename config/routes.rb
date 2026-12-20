@@ -14,16 +14,22 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
-      get "csrf" , to: "csrf#show"  
+      get "csrf", to: "csrf#show"
 
-      # 共通認証
+        # 共通認証
         post "login", to: "sessions#create"
         get "me", to: "sessions#show"
         delete "logout", to: "sessions#destroy"
-       # 管理者専用
+
+       # マスターデータ取得
+       resources :prefectures, only: [ :index ]
+       resources :experiences, only: [ :index ]
+       resources :dog_breeds, only: [ :index ]
+
+        # 管理者専用
         namespace :admin do
         get "dashboard", to: "dashboard#show"
-
+        resources :hotels, only: [ :create ]
       end
     end
   end

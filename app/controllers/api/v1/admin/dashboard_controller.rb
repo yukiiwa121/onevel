@@ -3,10 +3,10 @@ module Api
         module Admin
             class DashboardController < BaseController
                 def show
-                    response.headers["Cche-Control"] = "no-store"
+                    response.headers["Cache-Control"] = "no-store"
 
                     render json: {
-                        message: "管理者ダッシュボードへのアクセスが許可されました"},
+                        message: "管理者ダッシュボードへのアクセスが許可されました" },
                         status: :ok
                 end
             end
