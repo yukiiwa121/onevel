@@ -175,6 +175,8 @@ function ExperienceSection({
                     return (
                         <div
                             key={experience.id}
+                            id={`experience-card-${experienceId}`}
+                            tabIndex={-1}
                             className={`rounded-lg border p-4
                                 ${
                                     isSelected

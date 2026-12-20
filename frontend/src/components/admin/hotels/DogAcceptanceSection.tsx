@@ -388,6 +388,8 @@ function DogAcceptanceSection({
                         return (
                             <div
                                 key={breedId}
+                                id={`dog-acceptance-card-${acceptance.dog_breed_id}`}
+                                tabIndex={-1}
                                 className="rounded-lg border
                                            border-gray-200 p-4">
 

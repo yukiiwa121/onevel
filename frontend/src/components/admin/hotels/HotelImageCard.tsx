@@ -71,7 +71,10 @@ function HotelImageCard({
     const clientId = hotelImage.client_id
 
     return (
-        <div className="rounded-lg border
+        <div 
+             id={`hotel-image-card-${clientId}`}
+             tabIndex={-1}
+             className="rounded-lg border
                         border-gray-200 p-4">
 
             {/* 画像番号・削除ボタン */}
@@ -141,6 +144,7 @@ function HotelImageCard({
                                   items-center gap-3">
 
                     <input
+                        id={`image-primary-${clientId}`}
                         type="checkbox"
                         checked={hotelImage.is_primary}
                         onChange={(event) =>

@@ -16,10 +16,12 @@ import PublishSection from './PublishSection'
 import HotelFormActions from './HotelFormActions'
 import { createHotel, HotelApiError } from '../../../api/hotels'
 import { validateHotelForm } from '../../../utils/hotelValidation'
+import { convertHotelApiErrors, mergeHotelFormErrors, clearHotelFormErrors, remapHotelArrayErrors, } from'../../../utils/hotelErrors'
+import { getHotelErrorTargetId } from '../../../utils/hotelErrorTargets'
 
 import type{
         HotelCreateResponse,
-        HotelFieldError, HotelFormErrors, } from '../../../types/hotel'
+        HotelFormErrors, } from '../../../types/hotel'
 
 type HotelFormProps = {
     masterData: HotelMasterData
@@ -89,8 +91,8 @@ function HotelForm({
     const [errorMessage, setErrorMessage] =
         useState('')
 
-    const [fieldErrors, setFieldErrors] =
-        useState<HotelFieldError[]>([])
+    const [serverErrors, setServerErrors] =
+        useState<HotelFormErrors>({})
 
     const [createdHotel, setCreatedHotel] =
         useState<HotelCreateResponse | null>(null)
@@ -100,6 +102,18 @@ function HotelForm({
     const [validationErrors, setValidationErrors] =
         useState<HotelFormErrors>({})
     
+    // フロントエンドとRails APIのエラーを統合
+    const displayErrors = mergeHotelFormErrors(
+        validationErrors,
+        serverErrors,
+    )
+
+    const hasDisplayErrors =
+        Object.keys(displayErrors).length > 0
+
+    const hasFormErrors =
+        hasDisplayErrors || errorMessage !== ''
+
     const validationErrorRef = useRef<HTMLElement>(null)
 
     const [errorScrollCount, setErrorScrollCount] =
@@ -120,15 +134,21 @@ function HotelForm({
     function updateField<K extends keyof HotelFormData>(
         field: K,
         value: HotelFormData[K],
-     ) {
-         const nextFormData = {
+    ) {
+        // 入力値が変わっていない場合は更新しない
+        if (Object.is(formData[field], value)) {
+            return
+        }
+
+        const nextFormData = {
             ...formData,
             [field]: value,
-         }
+        }
 
-         setFormData(nextFormData)
+        setFormData(nextFormData)
 
-         setValidationErrors((prev) => {
+        // フロントエンドのエラーを再検証
+        setValidationErrors((prev) => {
             if (Object.keys(prev).length === 0) {
                 return prev
             }
@@ -147,13 +167,39 @@ function HotelForm({
             })
 
             return remainingErrors
-         })
+        })
+
+        // 変更した項目のAPIエラーを解除
+        const fieldsToClear = [
+            `hotel.${field}`,
+        ]
+
+        // サイズ別受け入れ条件の変更は公開条件にも影響する
+        if (
+            field === 'accepts_small_dogs' ||
+            field === 'accepts_medium_dogs' ||
+            field === 'accepts_large_dogs' ||
+            field === 'accepts_giant_dogs'
+        ) {
+            fieldsToClear.push('hotel.published')
         }
+
+        setServerErrors((prev) => {
+            if (Object.keys(prev).length === 0) {
+                return prev
+            }
+
+            return clearHotelFormErrors(
+                prev,
+                fieldsToClear,
+            )
+        })
+    }
 
     // 体験カテゴリーと画像の関連付けを更新
     function updateExperiences(
         experiences: HotelExperienceFormData[],
-    ) {
+        ) {
         const selectedIds = new Set(
             experiences.map(
                 (experience) => experience.experience_id,
@@ -162,7 +208,10 @@ function HotelForm({
 
         const nextFormData: HotelFormData = {
             ...formData,
+
             hotel_experiences: experiences,
+
+            // 選択解除されたカテゴリーと宿画像の関連付けを解除
             hotel_images: formData.hotel_images.map(
                 (image) => ({
                     ...image,
@@ -177,6 +226,7 @@ function HotelForm({
 
         setFormData(nextFormData)
 
+        // フロントエンドのエラーを再検証
         setValidationErrors((prev) => {
             if (Object.keys(prev).length === 0) {
                 return prev
@@ -201,44 +251,100 @@ function HotelForm({
                 }
             })
 
-        // 体験カテゴリーのエラーをIDに基づいて再検証
-        experiences.forEach((experience, newIndex) => {
-            const oldIndex =
-                formData.hotel_experiences.findIndex(
-                    (item) =>
-                        item.experience_id ===
-                        experience.experience_id,
-                )
+            // 体験カテゴリーのエラーを新しいインデックスに移動
+            experiences.forEach(
+                (experience, newIndex) => {
+                    const oldIndex =
+                        formData.hotel_experiences.findIndex(
+                            (item) =>
+                                item.experience_id ===
+                                experience.experience_id,
+                        )
 
-            if (oldIndex === -1) {
-                return
-            }
+                    if (oldIndex === -1) {
+                        return
+                    }
 
-            const oldPrefix =
-                `hotel.hotel_experiences.${oldIndex}.`
+                    const oldPrefix =
+                        `hotel.hotel_experiences.${oldIndex}.`
 
-            const newPrefix =
-                `hotel.hotel_experiences.${newIndex}.`
+                    const newPrefix =
+                        `hotel.hotel_experiences.${newIndex}.`
 
-            Object.keys(prev).forEach((key) => {
-                if (!key.startsWith(oldPrefix)) {
-                    return
-                }
+                    Object.keys(prev).forEach((key) => {
+                        if (!key.startsWith(oldPrefix)) {
+                            return
+                        }
 
-                const field = key.slice(oldPrefix.length)
-                const newKey = `${newPrefix}${field}`
+                        const field = key.slice(
+                            oldPrefix.length,
+                        )
 
-                if (nextErrors[newKey]?.length > 0) {
-                    remainingErrors[newKey] =
-                        nextErrors[newKey]
-                }
-            })
+                        const newKey =
+                            `${newPrefix}${field}`
+
+                        if (nextErrors[newKey]?.length > 0) {
+                            remainingErrors[newKey] =
+                                nextErrors[newKey]
+                        }
+                    })
+                },
+            )
+
+            return remainingErrors
         })
 
-        return remainingErrors
-    })
-}
-    function updateFaqs(faqs: HotelFaqFormData[]) {
+        // APIエラーの解除・インデックス更新
+        setServerErrors((prev) => {
+            if (Object.keys(prev).length === 0) {
+                return prev
+            }
+
+            // 体験カテゴリーのAPIエラーを更新
+            let remainingErrors = remapHotelArrayErrors(
+                prev,
+                'hotel.hotel_experiences',
+                formData.hotel_experiences,
+                nextFormData.hotel_experiences,
+                (experience) => experience.experience_id,
+            )
+
+            // 宿画像のカテゴリー関連エラーを更新
+            remainingErrors = remapHotelArrayErrors(
+                remainingErrors,
+                'hotel.hotel_images',
+                formData.hotel_images,
+                nextFormData.hotel_images,
+                (image) => image.client_id,
+            )
+
+            // カテゴリーの選択状態が変化したか確認
+            const hasSelectionChanged =
+                formData.hotel_experiences.length !==
+                    nextFormData.hotel_experiences.length ||
+                formData.hotel_experiences.some(
+                    (experience) =>
+                        !selectedIds.has(
+                            experience.experience_id,
+                        ),
+                )
+
+            // 配列全体のAPIエラーを解除
+            if (hasSelectionChanged) {
+                remainingErrors = clearHotelFormErrors(
+                    remainingErrors,
+                    ['hotel.hotel_experiences'],
+                )
+            }
+
+            return remainingErrors
+        })
+    }
+
+    // FAQの更新
+    function updateFaqs(
+        faqs: HotelFaqFormData[],
+    ) {
         const nextFormData: HotelFormData = {
             ...formData,
             hotel_faqs: faqs,
@@ -246,6 +352,7 @@ function HotelForm({
 
         setFormData(nextFormData)
 
+        // フロントエンドのエラーを再検証
         setValidationErrors((prev) => {
             if (Object.keys(prev).length === 0) {
                 return prev
@@ -261,18 +368,22 @@ function HotelForm({
             // FAQ以外のエラーを再検証
             Object.keys(prev).forEach((key) => {
                 if (
-                    !key.startsWith('hotel.hotel_faqs.') &&
+                    !key.startsWith(
+                        'hotel.hotel_faqs.',
+                    ) &&
                     nextErrors[key]?.length > 0
                 ) {
                     remainingErrors[key] = nextErrors[key]
                 }
             })
 
-            // client_idを基準にFAQのエラーを再検証
+            // FAQのエラーを新しいインデックスに移動
             faqs.forEach((faq, newIndex) => {
-                const oldIndex = formData.hotel_faqs.findIndex(
-                    (item) => item.client_id === faq.client_id,
-                )
+                const oldIndex =
+                    formData.hotel_faqs.findIndex(
+                        (item) =>
+                            item.client_id === faq.client_id,
+                    )
 
                 if (oldIndex === -1) {
                     return
@@ -289,8 +400,12 @@ function HotelForm({
                         return
                     }
 
-                    const field = key.slice(oldPrefix.length)
-                    const newKey = `${newPrefix}${field}`
+                    const field = key.slice(
+                        oldPrefix.length,
+                    )
+
+                    const newKey =
+                        `${newPrefix}${field}`
 
                     if (nextErrors[newKey]?.length > 0) {
                         remainingErrors[newKey] =
@@ -301,7 +416,46 @@ function HotelForm({
 
             return remainingErrors
         })
+
+        // APIエラーの解除・インデックス更新
+        setServerErrors((prev) => {
+            if (Object.keys(prev).length === 0) {
+                return prev
+            }
+
+            let remainingErrors = remapHotelArrayErrors(
+                prev,
+                'hotel.hotel_faqs',
+                formData.hotel_faqs,
+                nextFormData.hotel_faqs,
+                (faq) => faq.client_id,
+            )
+
+            // FAQの追加・削除を確認
+            const hasFaqSelectionChanged =
+                formData.hotel_faqs.length !== faqs.length ||
+                formData.hotel_faqs.some(
+                    (previousFaq) =>
+                        !faqs.some(
+                            (faq) =>
+                                faq.client_id ===
+                                previousFaq.client_id,
+                        ),
+                )
+
+            // FAQ配列全体のAPIエラーを解除
+            if (hasFaqSelectionChanged) {
+                remainingErrors = clearHotelFormErrors(
+                    remainingErrors,
+                    ['hotel.hotel_faqs'],
+                )
+            }
+
+            return remainingErrors
+        })
     }
+
+    // 犬種別受け入れ条件の更新
     function updateDogAcceptances(
         acceptances: HotelDogAcceptanceFormData[],
     ) {
@@ -312,6 +466,7 @@ function HotelForm({
 
         setFormData(nextFormData)
 
+        // フロントエンドのエラーを再検証
         setValidationErrors((prev) => {
             if (Object.keys(prev).length === 0) {
                 return prev
@@ -336,46 +491,141 @@ function HotelForm({
                 }
             })
 
-            // 犬種IDを基準にエラーを再検証
-            acceptances.forEach((acceptance, newIndex) => {
-                const oldIndex =
-                    formData.hotel_dog_acceptances.findIndex(
-                        (item) =>
-                            item.dog_breed_id ===
-                            acceptance.dog_breed_id,
-                    )
+            // 犬種別エラーを新しいインデックスに移動
+            acceptances.forEach(
+                (acceptance, newIndex) => {
+                    const oldIndex =
+                        formData.hotel_dog_acceptances.findIndex(
+                            (item) =>
+                                item.dog_breed_id ===
+                                acceptance.dog_breed_id,
+                        )
 
-                if (oldIndex === -1) {
-                    return
-                }
-
-                const oldPrefix =
-                    `hotel.hotel_dog_acceptances.${oldIndex}.`
-
-                const newPrefix =
-                    `hotel.hotel_dog_acceptances.${newIndex}.`
-
-                Object.keys(prev).forEach((key) => {
-                    if (!key.startsWith(oldPrefix)) {
+                    if (oldIndex === -1) {
                         return
                     }
 
-                    const field = key.slice(oldPrefix.length)
-                    const newKey = `${newPrefix}${field}`
+                    const oldPrefix =
+                        `hotel.hotel_dog_acceptances.${oldIndex}.`
 
-                    if (nextErrors[newKey]?.length > 0) {
-                        remainingErrors[newKey] =
-                            nextErrors[newKey]
+                    const newPrefix =
+                        `hotel.hotel_dog_acceptances.${newIndex}.`
+
+                    Object.keys(prev).forEach((key) => {
+                        if (!key.startsWith(oldPrefix)) {
+                            return
+                        }
+
+                        const field = key.slice(
+                            oldPrefix.length,
+                        )
+
+                        const newKey =
+                            `${newPrefix}${field}`
+
+                        if (nextErrors[newKey]?.length > 0) {
+                            remainingErrors[newKey] =
+                                nextErrors[newKey]
+                        }
+                    })
+                },
+            )
+
+            return remainingErrors
+        })
+
+        // APIエラーの解除・インデックス更新
+        setServerErrors((prev) => {
+            if (Object.keys(prev).length === 0) {
+                return prev
+            }
+
+            let remainingErrors = remapHotelArrayErrors(
+                prev,
+                'hotel.hotel_dog_acceptances',
+                formData.hotel_dog_acceptances,
+                nextFormData.hotel_dog_acceptances,
+                (acceptance) => acceptance.dog_breed_id,
+            )
+
+            // 犬種別設定の追加・削除を確認
+            const hasBreedSelectionChanged =
+                formData.hotel_dog_acceptances.length !==
+                    acceptances.length ||
+                formData.hotel_dog_acceptances.some(
+                    (previousAcceptance) =>
+                        !acceptances.some(
+                            (acceptance) =>
+                                acceptance.dog_breed_id ===
+                                previousAcceptance.dog_breed_id,
+                        ),
+                )
+
+            const fieldsToClear: string[] = []
+
+            let hasAcceptedChanged = false
+
+            // 受け入れ可否が変更された犬種を確認
+            acceptances.forEach(
+                (acceptance, newIndex) => {
+                    const previousAcceptance =
+                        formData.hotel_dog_acceptances.find(
+                            (item) =>
+                                item.dog_breed_id ===
+                                acceptance.dog_breed_id,
+                        )
+
+                    if (
+                        !previousAcceptance ||
+                        previousAcceptance.accepted ===
+                            acceptance.accepted
+                    ) {
+                        return
                     }
-                })
-            })
+
+                    hasAcceptedChanged = true
+
+                    const prefix =
+                        `hotel.hotel_dog_acceptances.${newIndex}`
+
+                    // 受け入れ可否に依存するエラーを解除
+                    fieldsToClear.push(
+                        `${prefix}.accepted`,
+                        `${prefix}.max_dogs`,
+                        `${prefix}.weight_limit`,
+                        `${prefix}.notes`,
+                    )
+                },
+            )
+
+            // 犬種別設定の構成が変化した場合
+            if (hasBreedSelectionChanged) {
+                fieldsToClear.push(
+                    'hotel.hotel_dog_acceptances',
+                )
+            }
+
+            // 公開条件に影響する変更があった場合
+            if (
+                hasBreedSelectionChanged ||
+                hasAcceptedChanged
+            ) {
+                fieldsToClear.push('hotel.published')
+            }
+
+            remainingErrors = clearHotelFormErrors(
+                remainingErrors,
+                fieldsToClear,
+            )
 
             return remainingErrors
         })
     }
 
-    //画像更新時にも関連カテゴリーを確認
-    function updateImages(images: HotelImageFormData[]) {
+    // 宿画像の更新
+    function updateImages(
+        images: HotelImageFormData[],
+    ) {
         const selectedIds = new Set(
             formData.hotel_experiences.map(
                 (experience) => experience.experience_id,
@@ -384,6 +634,8 @@ function HotelForm({
 
         const nextFormData: HotelFormData = {
             ...formData,
+
+            // 選択済みカテゴリーとの関連付けのみ維持
             hotel_images: images.map((image) => ({
                 ...image,
                 experience_id: selectedIds.has(
@@ -396,6 +648,7 @@ function HotelForm({
 
         setFormData(nextFormData)
 
+        // フロントエンドのエラーを再検証
         setValidationErrors((prev) => {
             if (Object.keys(prev).length === 0) {
                 return prev
@@ -408,23 +661,26 @@ function HotelForm({
 
             const remainingErrors: HotelFormErrors = {}
 
-            // 画像ごとのエラー以外を再検証
+            // 宿画像の個別項目以外のエラーを再検証
             Object.keys(prev).forEach((key) => {
                 if (
-                    !key.startsWith('hotel.hotel_images.') &&
+                    !key.startsWith(
+                        'hotel.hotel_images.',
+                    ) &&
                     nextErrors[key]?.length > 0
                 ) {
                     remainingErrors[key] = nextErrors[key]
                 }
             })
 
-            // client_idを基準に画像のエラーを再検証
+            // 宿画像のエラーを新しいインデックスに移動
             nextFormData.hotel_images.forEach(
                 (image, newIndex) => {
                     const oldIndex =
                         formData.hotel_images.findIndex(
                             (item) =>
-                                item.client_id === image.client_id,
+                                item.client_id ===
+                                image.client_id,
                         )
 
                     if (oldIndex === -1) {
@@ -442,8 +698,12 @@ function HotelForm({
                             return
                         }
 
-                        const field = key.slice(oldPrefix.length)
-                        const newKey = `${newPrefix}${field}`
+                        const field = key.slice(
+                            oldPrefix.length,
+                        )
+
+                        const newKey =
+                            `${newPrefix}${field}`
 
                         if (nextErrors[newKey]?.length > 0) {
                             remainingErrors[newKey] =
@@ -454,6 +714,104 @@ function HotelForm({
             )
 
             return remainingErrors
+        })
+
+        // APIエラーの解除・インデックス更新
+        setServerErrors((prev) => {
+            if (Object.keys(prev).length === 0) {
+                return prev
+            }
+
+            let remainingErrors = remapHotelArrayErrors(
+                prev,
+                'hotel.hotel_images',
+                formData.hotel_images,
+                nextFormData.hotel_images,
+                (image) => image.client_id,
+            )
+
+            // 画像の追加・削除を確認
+            const hasImageSelectionChanged =
+                formData.hotel_images.length !==
+                    nextFormData.hotel_images.length ||
+                formData.hotel_images.some(
+                    (previousImage) =>
+                        !nextFormData.hotel_images.some(
+                            (image) =>
+                                image.client_id ===
+                                previousImage.client_id,
+                        ),
+                )
+
+            // メイン画像の変更を確認
+            const hasPrimaryChanged =
+                nextFormData.hotel_images.some(
+                    (image) => {
+                        const previousImage =
+                            formData.hotel_images.find(
+                                (item) =>
+                                    item.client_id ===
+                                    image.client_id,
+                            )
+
+                        return (
+                            previousImage !== undefined &&
+                            previousImage.is_primary !==
+                                image.is_primary
+                        )
+                    },
+                )
+
+            const fieldsToClear: string[] = []
+
+            // 画像の追加・削除は公開条件にも影響する
+            if (hasImageSelectionChanged) {
+                fieldsToClear.push(
+                    'hotel.hotel_images',
+                    'hotel.published',
+                )
+            }
+
+            // メイン画像に関するエラーを解除
+            if (
+                hasPrimaryChanged ||
+                hasImageSelectionChanged
+            ) {
+                fieldsToClear.push(
+                    'hotel.hotel_images',
+                )
+
+                nextFormData.hotel_images.forEach(
+                    (_, index) => {
+                        fieldsToClear.push(
+                            `hotel.hotel_images.${index}.is_primary`,
+                        )
+                    },
+                )
+            }
+
+            remainingErrors = clearHotelFormErrors(
+                remainingErrors,
+                fieldsToClear,
+            )
+
+            return remainingErrors
+        })
+    }
+    function handleErrorClick(targetId: string) {
+        const target = document.getElementById(targetId)
+
+        if (!target) {
+            return
+        }
+
+        target.focus({
+            preventScroll: true,
+        })
+
+        target.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
         })
     }
 
@@ -476,24 +834,22 @@ function HotelForm({
         navigate('/admin/dashboard')
     }
 
+    // 宿登録処理
     async function handleSubmit(
         event: FormEvent<HTMLFormElement>,
     ) {
         event.preventDefault()
 
-        //二重送信・画像処理検証中・登録完了後の送信を防止
+        // 二重送信・画像確認中・登録完了後の送信を防止
         if (
             submittingRef.current ||
             isImageValidating ||
             createdHotel !== null
-        ) { 
+        ) {
             return
         }
 
-        setErrorMessage('')
-        setFieldErrors([])
-
-        // フロントエンドのバリデーション
+        // フロントエンドバリデーション
         const errors = validateHotelForm(
             formData,
             masterData,
@@ -501,12 +857,16 @@ function HotelForm({
 
         setValidationErrors(errors)
 
-        // 入力エラーがある場合はAPIに送信しない
+        // 入力エラーがある場合はAPIへ送信しない
         if (Object.keys(errors).length > 0) {
             setErrorScrollCount((prev) => prev + 1)
-
             return
         }
+
+        // 実際に送信処理を開始する段階で
+        // 前回のAPIエラーを初期化
+        setErrorMessage('')
+        setServerErrors({})
 
         submittingRef.current = true
         setIsSubmitting(true)
@@ -518,16 +878,21 @@ function HotelForm({
         } catch (error) {
             if (error instanceof HotelApiError) {
                 setErrorMessage(error.message)
-                setFieldErrors(error.errors)
 
+                setServerErrors(
+                    convertHotelApiErrors(error.errors),
+                )
             } else if (error instanceof Error) {
                 setErrorMessage(error.message)
-
             } else {
                 setErrorMessage(
                     '宿の登録に失敗しました',
                 )
             }
+
+            // APIエラー・通信エラー発生時も
+            // エラー一覧へ自動スクロール
+            setErrorScrollCount((prev) => prev + 1)
         } finally {
             submittingRef.current = false
             setIsSubmitting(false)
@@ -614,30 +979,71 @@ function HotelForm({
             onSubmit={handleSubmit}
             noValidate>
 
-            {Object.keys(validationErrors).length >0 && (
+            {/* 統合エラー一覧 */}
+            {hasFormErrors && (
                 <section
-                ref={validationErrorRef}
+                    ref={validationErrorRef}
                     role="alert"
-                    className="scroll-mt-24 rounded-xl border border-red-200 bg-red-50 p-6">
-
-                    <h2 className="text-lg font-bold text-red-800">
-                        入力内容を確認してください
+                    className="scroll-mt-24 rounded-xl border border-red-200 bg-red-50 p-6"
+                >
+                    <h2 className="text-lg font-semibold text-red-800">
+                        {hasDisplayErrors
+                            ? '入力内容を確認してください'
+                            : '宿の登録に失敗しました'}
                     </h2>
 
-                    <p className="mt-2 text-sm text-red-700">
-                        以下の項目を修正してから登録してください
-                    </p>
+                    {/* API全体・通信などのエラー */}
+                    {errorMessage !== '' && (
+                        <p className="mt-2 text-sm text-red-700">
+                            {errorMessage}
+                        </p>
+                    )}
 
-                    <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-red-700">
-                        {Object.entries(validationErrors).map(
-                            ([field, messages]) =>
-                                messages.map((message, index) => (
-                                    <li key={`${field}-${index}`}>
-                                        {message}
-                                    </li>
-                                )),
-                        )}
-                    </ul>
+                    {/* フロントエンド・APIの項目別エラー */}
+                    {hasDisplayErrors && (
+                        <>
+                            <p className="mt-2 text-sm text-red-700">
+                                以下の項目を確認してから登録してください。
+                            </p>
+                            <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
+                                {Object.entries(displayErrors).map(
+                                    ([field, messages]) => {
+                                        const targetId =
+                                            getHotelErrorTargetId(field, formData)
+
+                                        const canNavigate =
+                                            targetId !== null &&
+                                            (field !== 'hotel.published' ||
+                                                formData.published)
+
+                                        return messages.map((message, index) => (
+                                            <li key={`${field}-${index}`}>
+                                                {canNavigate && targetId !== null ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleErrorClick(targetId)
+                                                        }
+                                                        className="cursor-pointer
+                                                                text-left underline
+                                                                underline-offset-2
+                                                                hover:text-red-900
+                                                                focus-visible:outline-2
+                                                                focus-visible:outline-offset-2
+                                                                focus-visible:outline-red-600"
+                                                    >
+                                                        {message}
+                                                    </button>
+                                                ) : (
+                                                    <span>{message}</span>
+                                                )}
+                                            </li>
+                                        ))
+                                    },
+                                )}
+                            </ul>
+                        </>
+                    )}
                 </section>
             )}
 
@@ -649,14 +1055,14 @@ function HotelForm({
                     formData={formData}
                     prefectures={masterData.prefectures}
                     onChange={updateField}
-                    errors={validationErrors}
+                    errors={displayErrors}
                 />
 
                 <ExperienceSection
                     experiences={masterData.experiences}
                     selectedExperiences={formData.hotel_experiences}
                     onChange={updateExperiences}
-                    errors={validationErrors}
+                    errors={displayErrors}
                 />
 
                 <DogAcceptanceSection
@@ -664,7 +1070,7 @@ function HotelForm({
                     dogBreeds={masterData.dog_breeds}
                     onSizeChange={updateField}
                     onBreedChange={updateDogAcceptances}
-                    errors={validationErrors}
+                    errors={displayErrors}
                 />
 
                 <DogStaySection
@@ -690,7 +1096,7 @@ function HotelForm({
                 <FaqSection
                     faqs={formData.hotel_faqs}
                     onChange={updateFaqs}
-                    errors={validationErrors}
+                    errors={displayErrors}
                 />
 
                 <HotelImageSection
@@ -706,41 +1112,10 @@ function HotelForm({
                     onChange={(published) => 
                         updateField('published', published)
                     }
-                    errors={validationErrors}
+                    errors={displayErrors}
                 />
 
             </fieldset>
-
-            {errorMessage && (
-                <section
-                    role="alert"
-                    className="rounded-xl border border-red-200
-                            bg-red-50 p-6">
-
-                    <h2 className="mb-2 font-bold text-red-800">
-                        宿の登録エラー
-                    </h2>
-
-                    <p className="text-sm text-red-700">
-                        {errorMessage}
-                    </p>
-
-                    {fieldErrors.length > 0 && (
-                        <ul className="mt-3 list-disc
-                                    space-y-1 pl-5
-                                    text-sm text-red-700">
-
-                            {fieldErrors.map((error, index) => (
-                                <li key={`${error.field}-${index}`}>
-                                    {error.message}
-                                </li>
-                            ))}
-
-                        </ul>
-                    )}
-
-                </section>
-            )}
 
             <HotelFormActions
                 published={formData.published}

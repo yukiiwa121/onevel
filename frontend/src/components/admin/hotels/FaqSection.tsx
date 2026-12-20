@@ -151,6 +151,8 @@ function FaqSection({
                     return (
                         <div
                         key={faq.client_id}
+                        id={`faq-card-${faq.client_id}`}
+                        tabIndex={-1}
                         className="rounded-lg border
                                    border-gray-200 p-4">
 
