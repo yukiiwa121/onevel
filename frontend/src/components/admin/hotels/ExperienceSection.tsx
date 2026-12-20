@@ -1,7 +1,9 @@
 import type {
     HotelExperienceFormData,
+    HotelFormErrors,
 } from '../../../types/hotel'
 import type { Experience } from '../../../types/master'
+import FieldError from './FieldError'
 
 type ExperienceSectionProps = {
     experiences: Experience[]
@@ -9,6 +11,7 @@ type ExperienceSectionProps = {
     onChange: (
         experiences: HotelExperienceFormData[],
     ) => void
+    errors: HotelFormErrors
 }
 
 // カテゴリーごとの入力例
@@ -29,7 +32,30 @@ function ExperienceSection({
     experiences,
     selectedExperiences,
     onChange,
+    errors,
 }: ExperienceSectionProps) {
+    function getTextareaClassName(
+        hasError: boolean,
+    ): string {
+        const baseClassName =
+            'w-full rounded-lg border bg-white ' +
+            'px-4 py-3 text-gray-800 focus:outline-none ' +
+            'focus:ring-1 '
+
+        if (hasError) {
+            return (
+                baseClassName +
+                'border-red-500 focus:border-red-600 ' +
+                'focus:ring-red-600'
+            )
+        }
+
+        return (
+            baseClassName +
+            'border-gray-300 focus:border-green-600 ' +
+            'focus:ring-green-600'
+        )
+    }
 
     // カテゴリーの選択・解除
     function toggleExperience(experienceId: string) {
@@ -120,6 +146,31 @@ function ExperienceSection({
 
                     const isSelected =
                         selectedExperience !== undefined
+                    
+                    const selectedIndex = selectedExperiences.findIndex(
+                        (item) =>
+                            item.experience_id === experienceId,
+                    )
+
+                    const descriptionErrors =
+                        selectedIndex >= 0
+                            ? errors[
+                                `hotel.hotel_experiences.${selectedIndex}.description`
+                            ]
+                            : undefined
+
+                    const hasDescriptionError =
+                        (descriptionErrors?.length ?? 0) > 0
+
+                    const descriptionErrorId =
+                        `experience-description-${experienceId}-error`
+
+                    const experienceIdErrors =
+                        selectedIndex >= 0
+                            ? errors[
+                                `hotel.hotel_experiences.${selectedIndex}.experience_id`
+                            ]
+                            : undefined
 
                     return (
                         <div
@@ -134,6 +185,9 @@ function ExperienceSection({
                             {/* カテゴリー選択 */}
                             <label className="flex cursor-pointer
                                               items-center gap-3">
+                                <FieldError
+                                    id={`experience-${experienceId}-error`}
+                                    messages={experienceIdErrors}/>
 
                                 <input
                                     type="checkbox"
@@ -188,15 +242,19 @@ function ExperienceSection({
                                             ] ??
                                             '体験の特徴や選定理由を入力してください'
                                         }
-                                        className="w-full rounded-lg border
-                                                   border-gray-300 bg-white
-                                                   px-4 py-3 text-gray-800
-                                                   focus:border-green-600
-                                                   focus:outline-none
-                                                   focus:ring-1
-                                                   focus:ring-green-600"
+                                        className={getTextareaClassName(
+                                            hasDescriptionError,
+                                        )}
+                                        aria-invalid={hasDescriptionError}
+                                        aria-describedby={
+                                            hasDescriptionError
+                                                ? descriptionErrorId
+                                                : undefined
+                                        }
                                     />
-
+                                    <FieldError
+                                        id={descriptionErrorId}
+                                        messages={descriptionErrors}/>
                                 </div>
                             )}
 

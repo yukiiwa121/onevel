@@ -2,11 +2,13 @@ import { useState } from 'react'
 import type {
     HotelFormData,
     HotelDogAcceptanceFormData,
+    HotelFormErrors,
 } from '../../../types/hotel'
 import type {
     DogBreed,
     DogSize,
 } from '../../../types/master'
+import FieldError from './FieldError'
 
 type SizeField =
     | 'accepts_small_dogs'
@@ -24,6 +26,7 @@ type DogAcceptanceSectionProps = {
     onBreedChange: (
         acceptances: HotelDogAcceptanceFormData[],
     ) => void
+    errors: HotelFormErrors
 }
 
 const SIZE_OPTIONS: {
@@ -77,6 +80,7 @@ function DogAcceptanceSection({
     dogBreeds,
     onSizeChange,
     onBreedChange,
+    errors,
 }: DogAcceptanceSectionProps) {
     const [searchKeyword, setSearchKeyword] = useState('')
     const [selectedBreedId, setSelectedBreedId] = useState('')
@@ -365,12 +369,21 @@ function DogAcceptanceSection({
                         </p>
                     )}
 
-                    {acceptances.map((acceptance) => {
+                    {acceptances.map((acceptance, index) => {
                         const breedId = acceptance.dog_breed_id
 
                         const breed = dogBreeds.find(
                             (item) => String(item.id) === breedId,
                         )
+
+                        const errorPrefix =
+                            `hotel.hotel_dog_acceptances.${index}`
+
+                        const breedErrors =
+                            errors[`${errorPrefix}.dog_breed_id`]
+
+                        const errorIdPrefix =
+                            `dog-acceptance-${acceptance.dog_breed_id}`
 
                         return (
                             <div
@@ -408,6 +421,9 @@ function DogAcceptanceSection({
                                                    hover:bg-red-50">
                                         削除
                                     </button>
+                                    <FieldError
+                                        id={`${errorIdPrefix}-breed-error`}
+                                        messages={breedErrors}/>
                                 </div>
 
                                 {/* 受け入れ可否 */}
@@ -472,10 +488,8 @@ function DogAcceptanceSection({
 
                                         <input
                                             id={`max-dogs-${breedId}`}
-                                            type="number"
-                                            min={1}
-                                            max={2147483647}
-                                            step={1}
+                                            type="text"
+                                            inputMode="numeric"
                                             disabled={!acceptance.accepted}
                                             value={acceptance.max_dogs}
                                             onChange={(event) =>

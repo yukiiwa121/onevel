@@ -1,17 +1,14 @@
 import type {
     HotelFaqFormData,
+    HotelFormErrors,
 } from '../../../types/hotel'
+import FieldError from './FieldError'
 
 type FaqSectionProps = {
     faqs: HotelFaqFormData[]
     onChange: (faqs: HotelFaqFormData[]) => void
+    errors: HotelFormErrors
 }
-
-const inputClassName =
-    'w-full rounded-lg border border-gray-300 ' +
-    'bg-white px-4 py-3 text-gray-800 ' +
-    'focus:border-green-600 focus:outline-none ' +
-    'focus:ring-1 focus:ring-green-600'
 
 const labelClassName =
     'mb-2 block text-sm font-medium text-gray-700'
@@ -19,6 +16,7 @@ const labelClassName =
 function FaqSection({
     faqs,
     onChange,
+    errors,
 }: FaqSectionProps) {
 
     // FAQを追加
@@ -61,6 +59,28 @@ function FaqSection({
                     }
                     : faq,
             ),
+        )
+    }
+    function getInputClassName(
+        hasError: boolean,
+    ): string {
+        const baseClassName =
+            'w-full rounded-lg border bg-white ' +
+            'px-4 py-3 text-gray-800 focus:outline-none ' +
+            'focus:ring-1 '
+
+        if (hasError) {
+            return (
+                baseClassName +
+                'border-red-500 focus:border-red-600 ' +
+                'focus:ring-red-600'
+            )
+        }
+
+        return (
+            baseClassName +
+            'border-gray-300 focus:border-green-600 ' +
+            'focus:ring-green-600'
         )
     }
 
@@ -106,8 +126,30 @@ function FaqSection({
                     </p>
                 )}
 
-                {faqs.map((faq, index) => (
-                    <div
+                {faqs.map((faq, index) => {
+                    const errorPrefix =
+                        `hotel.hotel_faqs.${index}`
+
+                    const questionErrors =
+                        errors[`${errorPrefix}.question`]
+
+                    const answerErrors =
+                        errors[`${errorPrefix}.answer`]
+
+                    const hasQuestionError =
+                        (questionErrors?.length ?? 0) > 0
+
+                    const hasAnswerError =
+                        (answerErrors?.length ?? 0) > 0
+
+                    const questionErrorId =
+                        `faq-question-${faq.client_id}-error`
+
+                    const answerErrorId =
+                        `faq-answer-${faq.client_id}-error`
+
+                    return (
+                        <div
                         key={faq.client_id}
                         className="rounded-lg border
                                    border-gray-200 p-4">
@@ -163,8 +205,17 @@ function FaqSection({
                                         )
                                     }
                                     placeholder="愛犬と一緒に食事はできますか？"
-                                    className={inputClassName}
+                                    className={getInputClassName(hasQuestionError)}
+                                    aria-invalid={hasQuestionError}
+                                    aria-describedby={
+                                        hasQuestionError
+                                            ? questionErrorId
+                                            : undefined
+                                    }
                                 />
+                                <FieldError
+                                    id={questionErrorId}
+                                    messages={questionErrors}/>
                             </div>
 
                             {/* 回答 */}
@@ -193,13 +244,23 @@ function FaqSection({
                                         )
                                     }
                                     placeholder="レストランでは愛犬と一緒にお食事をお楽しみいただけます。"
-                                    className={inputClassName}
+                                    className={getInputClassName(hasAnswerError)}
+                                    aria-invalid={hasAnswerError}
+                                    aria-describedby={
+                                        hasAnswerError
+                                            ? answerErrorId
+                                            : undefined
+                                    }
                                 />
+                                <FieldError
+                                    id={answerErrorId}
+                                    messages={answerErrors}/>
                             </div>
 
                         </div>
                     </div>
-                ))}
+                        )
+                    })}
 
                 {/* FAQ追加ボタン */}
                 <button
@@ -210,7 +271,7 @@ function FaqSection({
                                px-4 py-3 font-medium
                                text-green-700
                                hover:bg-green-50">
-                    ＋ FAQを追加する
+                    + FAQを追加する
                 </button>
 
             </div>

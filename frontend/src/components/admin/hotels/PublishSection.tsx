@@ -1,12 +1,24 @@
+import type { HotelFormErrors } from '../../../types/hotel'
+import FieldError from './FieldError'
+
 type PublishSectionProps = {
     published: boolean
     onChange: (published: boolean) => void
+    errors: HotelFormErrors
 }
 
 function PublishSection({
     published,
     onChange,
+    errors,
 }: PublishSectionProps) {
+    const publishErrors = errors['hotel.published']
+
+    const hasPublishError =
+        (publishErrors?.length ?? 0) > 0
+
+    const publishErrorId = 'hotel-published-error'
+
     return (
         <section
             aria-labelledby="publish-heading"
@@ -34,14 +46,20 @@ function PublishSection({
                             }`}>
 
                 <input
+                    id="hotel-published"
                     type="checkbox"
                     checked={published}
                     onChange={(event) =>
                         onChange(event.target.checked)
                     }
-                    className="mt-1 h-5 w-5 shrink-0
-                               cursor-pointer
-                               accent-green-600 scheme-light"
+                    className="h-5 w-5 accent-green-600 
+                               sheme-light cursor-pointer"
+                    aria-invalid={hasPublishError}
+                    aria-describedby={
+                        hasPublishError
+                        ? publishErrorId
+                        : undefined
+                    }
                 />
 
                 <div>
@@ -84,6 +102,23 @@ function PublishSection({
                                    text-green-800">
                         公開に必要な条件
                     </h3>
+
+                    {published && hasPublishError && (
+                        <div className="mt-4 rounded-lg border
+                                        border-red-200 bg-red-50 p-4">
+
+                            <p className="text-sm font-medium
+                                        text-red-700">
+                                公開条件を満たしていません
+                            </p>
+
+                            <FieldError
+                                id={publishErrorId}
+                                messages={publishErrors}
+                            />
+
+                        </div>
+                    )}
 
                     <ul className="list-disc space-y-1
                                    pl-5 text-sm text-green-800">

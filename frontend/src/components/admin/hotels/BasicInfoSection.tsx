@@ -1,8 +1,6 @@
-import type { HotelFormData } from '../../../types/hotel'
-import type {
-    Prefecture,
-    Region,
-} from '../../../types/master'
+import type { Prefecture, Region,} from '../../../types/master'
+import type { HotelFormData, HotelFormErrors, } from '../../../types/hotel'
+import FieldError from './FieldError'
 
 type BasicInfoField =
     | 'name'
@@ -22,6 +20,7 @@ type BasicInfoSectionProps = {
         field: BasicInfoField,
         value: string,
     ) => void
+    errors: HotelFormErrors
 }
 
 // 地方名
@@ -60,7 +59,27 @@ function BasicInfoSection({
     formData,
     prefectures,
     onChange,
+    errors,
 }: BasicInfoSectionProps) {
+
+    function hasError(field: BasicInfoField): boolean {
+        return (errors[`hotel.${field}`]?.length ?? 0) > 0
+    }
+
+    function getInputClassName(
+        field: BasicInfoField,
+    ): string {
+        if (hasError(field)) {
+            return (
+                'w-full rounded-lg border border-red-500 ' +
+                'bg-white px-4 py-3 text-gray-800 ' +
+                'focus:border-red-600 focus:outline-none ' +
+                'focus:ring-1 focus:ring-red-600'
+            )
+        }
+
+        return inputClassName
+    }
     return (
         <section
             aria-labelledby="basic-info-heading"
@@ -89,14 +108,24 @@ function BasicInfoSection({
                     <input
                         id="hotel-name"
                         type="text"
-                        required
                         value={formData.name}
                         onChange={(event) =>
                             onChange('name', event.target.value)
                         }
+                        className={getInputClassName('name')}
+                        aria-invalid={hasError('name')}
+                        aria-describedby={
+                            hasError('name')
+                            ? 'hotel-name-error'
+                            : undefined
+                        }
                         placeholder="宿泊施設の名前を入力"
-                        className={inputClassName}
+                        required
                     />
+
+                    <FieldError
+                        id="hotel-name-error"
+                        messages={errors['hotel.name']} />
                 </div>
 
                 {/* 都道府県 */}
@@ -120,7 +149,13 @@ function BasicInfoSection({
                                 event.target.value,
                             )
                         }
-                        className={inputClassName}>
+                        className={getInputClassName('prefecture_id')}
+                        aria-invalid={hasError('prefecture_id')}
+                        aria-describedby={
+                            hasError('prefecture_id')
+                                ? 'hotel-prefecture-error'
+                                : undefined
+                        }>
 
                         <option value="">
                             都道府県を選択してください
@@ -157,6 +192,9 @@ function BasicInfoSection({
                         })}
 
                     </select>
+                    <FieldError
+                        id="hotel-prefecture-error"
+                        messages={errors['hotel.prefecture_id']} />
                 </div>
 
                 {/* 住所 */}
@@ -179,8 +217,17 @@ function BasicInfoSection({
                             onChange('address', event.target.value)
                         }
                         placeholder="市区町村・番地・建物名"
-                        className={inputClassName}
+                        className={getInputClassName('address')}
+                        aria-invalid={hasError('address')}
+                        aria-describedby={
+                            hasError('address')
+                                ? 'hotel-address-error'
+                                : undefined
+                        }
                     />
+                    <FieldError
+                        id="hotel-address-error"
+                        messages={errors['hotel.address']}/>
                 </div>
 
                 {/* 宿の紹介文 */}
@@ -240,10 +287,8 @@ function BasicInfoSection({
 
                             <input
                                 id="hotel-latitude"
-                                type="number"
-                                min={-90}
-                                max={90}
-                                step="0.0000001"
+                                type="text"
+                                inputMode="decimal"
                                 value={formData.latitude}
                                 onChange={(event) =>
                                     onChange(
@@ -252,8 +297,17 @@ function BasicInfoSection({
                                     )
                                 }
                                 placeholder="35.1234567"
-                                className={inputClassName}
+                                className={getInputClassName('latitude')}
+                                aria-invalid={hasError('latitude')}
+                                aria-describedby={
+                                    hasError('latitude')
+                                        ? 'hotel-latitude-error'
+                                        : undefined
+                                }
                             />
+                            <FieldError
+                                id="hotel-latitude-error"
+                                messages={errors['hotel.latitude']} />
                         </div>
 
                         <div>
@@ -265,10 +319,8 @@ function BasicInfoSection({
 
                             <input
                                 id="hotel-longitude"
-                                type="number"
-                                min={-180}
-                                max={180}
-                                step="0.0000001"
+                                type="text"
+                                inputMode="decimal"
                                 value={formData.longitude}
                                 onChange={(event) =>
                                     onChange(
@@ -277,8 +329,17 @@ function BasicInfoSection({
                                     )
                                 }
                                 placeholder="139.1234567"
-                                className={inputClassName}
+                                className={getInputClassName('longitude')}
+                                aria-invalid={hasError('longitude')}
+                                aria-describedby={
+                                    hasError('longitude')
+                                        ? 'hotel-longitude-error'
+                                        : undefined
+                                }
                             />
+                            <FieldError
+                                id="hotel-longitude-error"
+                                messages={errors['hotel.longitude']}/>
                         </div>
 
                     </div>
@@ -308,8 +369,17 @@ function BasicInfoSection({
                             )
                         }
                         placeholder="https://example.com"
-                        className={inputClassName}
+                        className={getInputClassName('website_url')}
+                        aria-invalid={hasError('website_url')}
+                        aria-describedby={
+                            hasError('website_url')
+                                ? 'hotel-website-url-error'
+                                : undefined
+                        }
                     />
+                    <FieldError
+                        id="hotel-website-url-error"
+                        messages={errors['hotel.website_url']}/>
                 </div>
 
                 {/* 予約サイトURL */}
@@ -331,8 +401,17 @@ function BasicInfoSection({
                             )
                         }
                         placeholder="https://example.com/reservation"
-                        className={inputClassName}
+                        className={getInputClassName('reservation_url')}
+                        aria-invalid={hasError('reservation_url')}
+                        aria-describedby={
+                            hasError('reservation_url')
+                                ? 'hotel-reservation-url-error'
+                                : undefined
+                        }
                     />
+                    <FieldError
+                        id="hotel-reservation-url-error"
+                        messages={errors['hotel.reservation_url']}/>
                 </div>
 
             </div>
