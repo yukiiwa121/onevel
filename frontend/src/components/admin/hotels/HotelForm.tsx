@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { HotelFormData } from '../../../types/hotel'
 import type { HotelMasterData } from '../../../types/master'
 import BasicInfoSection from './BasicInfoSection'
+import ExperienceSection from './ExperienceSection'
+import DogAcceptanceSection from './DogAcceptanceSection'
 
 type HotelFormProps = {
     masterData: HotelMasterData
@@ -80,6 +82,29 @@ function HotelForm({
                 formData={formData}
                 prefectures={masterData.prefectures}
                 onChange={updateField}
+            />
+
+            <ExperienceSection
+                experiences={masterData.experiences}
+                selectedExperiences={formData.hotel_experiences}
+                onChange={(experiences) =>
+                    updateField(
+                        'hotel_experiences',
+                        experiences,
+                    )
+                }
+            />
+
+            <DogAcceptanceSection
+                formData={formData}
+                dogBreeds={masterData.dog_breeds}
+                onSizeChange={updateField}
+                onBreedChange={(acceptances) =>
+                    updateField(
+                        'hotel_dog_acceptances',
+                        acceptances,
+                    )
+                }
             />
 
         </form>
