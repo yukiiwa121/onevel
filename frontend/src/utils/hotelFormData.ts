@@ -1,4 +1,4 @@
-import type { HotelFormData } from '../types/hotel'
+import type { HotelFormData, HotelEditFormData, } from '../types/hotel'
 
 export function buildHotelFormData(
     data: HotelFormData,
@@ -187,6 +187,96 @@ export function buildHotelFormData(
         formData.append(
             `${prefix}[is_primary]`,
             String(hotelImage.is_primary),
+        )
+    })
+
+    return formData
+}
+
+// 宿編集用のFormDataを生成
+export function buildHotelEditFormData(
+    data: HotelEditFormData,
+ ): FormData {
+    // 新規宿登録用の変換処理を再利用
+    const formData = buildHotelFormData(data)
+
+    // 緯度・経度
+    // 空欄の場合も送信して既存の値を削除できるようにする
+    formData.set(
+        'hotel[latitude]',
+        data.latitude.trim(),
+    )
+    formData.set(
+        'hotel[longitude]',
+        data.longitude.trim(),
+    )
+
+    // 体験カテゴリーの全件解除
+    if (data.hotel_experiences.length === 0) {
+        formData.append(
+            'hotel[hotel_experiences]',
+            '',
+        )
+    }
+
+    // 犬種別受け入れ条件の全件削除
+    if (data.hotel_dog_acceptances.length === 0) {
+        formData.append(
+            'hotel[hotel_dog_acceptances]',
+            '',
+        )
+    }
+
+    // FAQの全件削除
+    if (data.hotel_faqs.length === 0) {
+        formData.append(
+            'hotel[hotel_faqs]',
+            '',
+        )
+    }
+
+    // 新規画像の表示順を上書き
+    data.hotel_images.forEach((hotelImage, index) => {
+        const prefix = `hotel[hotel_images][${index}]`
+
+        formData.set(
+            `${prefix}[sort_order]`,
+            String(hotelImage.sort_order),
+        )
+    })
+
+    // 登録済み画像の編集情報
+    data.existing_hotel_images.forEach((hotelImage, index) => {
+        const prefix =
+            `hotel[existing_hotel_images][${index}]`
+
+        formData.append(
+            `${prefix}[id]`,
+            String(hotelImage.id),
+        )
+        formData.append(
+            `${prefix}[experience_id]`,
+            hotelImage.experience_id,
+        )
+        formData.append(
+            `${prefix}[caption]`,
+            hotelImage.caption,
+        )
+        formData.append(
+            `${prefix}[sort_order]`,
+            String(hotelImage.sort_order),
+        )
+        formData.append(
+            `${prefix}[is_primary]`,
+            String(hotelImage.is_primary),
+        )
+    })
+
+    // 削除対象の登録済み画像ID
+    data.deleted_hotel_image_ids.forEach((id) => {
+        formData.append(
+            'hotel[deleted_hotel_image_ids][]',
+            String(id),
         )
     })
 

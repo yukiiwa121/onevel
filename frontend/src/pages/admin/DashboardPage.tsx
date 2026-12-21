@@ -333,61 +333,33 @@ function DashboardPage() {
                         </section>
                     </div>
                 )}
+                {/* 登録済み宿泊施設一覧 */}
+                {canShowManagement && (
+                    <section className="rounded-xl bg-white p-6 shadow-sm">
+                        <h2 className="mb-4 text-xl font-bold text-green-800">
+                            登録済み宿泊施設一覧
+                        </h2>
 
-                        {/* 登録済み宿泊施設一覧 */}
-                        {canShowManagement && (
-                            <section className="w-full rounded-xl bg-white p-4 shadow-sm sm:p-6">
-                                <div className="mb-4 flex items-center justify-between gap-3">
-                                    <h2 className="text-xl font-bold text-green-800">
-                                        登録済み宿泊施設一覧
-                                    </h2>
+                        <p className="mb-6 text-sm text-gray-600 sm:text-base">
+                            登録済みの宿泊施設を検索し、
+                            宿泊施設の詳細確認・編集・削除ができます。
+                        </p>
 
-                                    <svg
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="1.8"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        className="h-6 w-6 shrink-0 text-green-700"
-                                        aria-hidden="true" >
-                                            <path d="M8 6h13M8 12h13M8 18h13" />
-                                            <path d="M3 6h.01M3 12h.01M3 18h.01" />
-                                    </svg>
-                                </div>
+                        <Link
+                            to="/admin/hotels"
+                            className="inline-flex items-center justify-center
+                                    rounded-lg bg-green-700 px-6 py-3
+                                    font-medium text-white
+                                    hover:bg-green-800
+                                    focus-visible:outline-2
+                                    focus-visible:outline-offset-2
+                                    focus-visible:outline-green-700"
+                        >
+                            宿一覧を表示する
+                        </Link>
+                    </section>
+                )}
 
-                                <div className="flex min-h-[240px] flex-col items-center
-                                                justify-center border-t border-gray-200
-                                                px-4 py-10 text-center">
-
-                                    <svg
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="1.5"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        className="mb-4 h-14 w-14 text-gray-400"
-                                        aria-hidden="true">
-                                            <path d="M3 21h18" />
-                                            <path d="M5 21V7l8-4v18" />
-                                            <path d="M13 9h6v12" />
-                                            <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
-                                            <path d="M16 12v.01M16 15v.01M16 18v.01" />
-                                    </svg>
-
-                                    <h3 className="mb-2 font-medium text-gray-700">
-                                        宿泊施設管理機能は準備中です
-                                    </h3>
-
-                                    <p className="text-sm text-gray-500">
-                                        機能実装後、登録済みの宿泊施設が表示されます
-                                    </p>
-                                </div>
-                            </section>
-                        )}
             </main>
         </div>
         )

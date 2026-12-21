@@ -1,10 +1,23 @@
 import { getCsrfToken } from './csrf'
-import { buildHotelFormData } from '../utils/hotelFormData'
+import { buildHotelFormData, buildHotelEditFormData, } from '../utils/hotelFormData'
 
 import type {
     HotelFormData,
     HotelCreateResponse,
     HotelFieldError,
+    HotelListItem,
+    HotelPagination,
+    HotelListResponse,
+    HotelListParams,
+    HotelExperienceDetail,
+    HotelDogAcceptanceDetail,
+    HotelFaqDetail,
+    HotelImageDetail,
+    HotelDetail,
+    HotelDetailResponse,
+    HotelEditFormData,
+    HotelUpdateResponse,
+    HotelDeleteResponse,
 } from '../types/hotel'
 
 export class HotelApiError extends Error {
@@ -31,6 +44,38 @@ function isRecord(
         typeof value === 'object' &&
         value !== null &&
         !Array.isArray(value)
+    )
+}
+
+// IDの検証
+function isValidId(
+    value: unknown,
+): value is number {
+    return (
+        typeof value === 'number' &&
+        Number.isSafeInteger(value) &&
+        value > 0
+    )
+}
+
+// nullを許容する文字列の検証
+function isNullableString(
+    value: unknown,
+): value is string | null {
+    return (
+        value === null ||
+        typeof value === 'string'
+    )
+}
+
+// 1以上の整数の検証
+function isPositiveInteger(
+    value: unknown,
+): value is number {
+    return (
+        typeof value === 'number' &&
+        Number.isSafeInteger(value) &&
+        value >= 1
     )
 }
 
@@ -62,9 +107,207 @@ function isHotelCreateResponse(
     )
 }
 
+// 宿一覧の宿情報を検証
+function isHotelListItem(
+    value: unknown,
+): value is HotelListItem {
+    return (
+        isRecord(value) &&
+        typeof value.id === 'number' &&
+        Number.isSafeInteger(value.id) &&
+        value.id > 0 &&
+        typeof value.name === 'string' &&
+        typeof value.prefecture_name === 'string' &&
+        typeof value.address === 'string' &&
+        typeof value.published === 'boolean' &&
+        typeof value.updated_at === 'string'
+    )
+}
+
+// ページネーション情報を検証
+function isHotelPagination(
+    value: unknown,
+): value is HotelPagination {
+    return (
+        isRecord(value) &&
+        typeof value.current_page === 'number' &&
+        Number.isSafeInteger(value.current_page) &&
+        value.current_page >= 1 &&
+        typeof value.per_page === 'number' &&
+        Number.isSafeInteger(value.per_page) &&
+        value.per_page >= 1 &&
+        typeof value.total_count === 'number' &&
+        Number.isSafeInteger(value.total_count) &&
+        value.total_count >= 0 &&
+        typeof value.total_pages === 'number' &&
+        Number.isSafeInteger(value.total_pages) &&
+        value.total_pages >= 0
+    )
+}
+
+// 宿一覧取得APIのレスポンスを検証
+function isHotelListResponse(
+    value: unknown,
+): value is HotelListResponse {
+    return (
+        isRecord(value) &&
+        Array.isArray(value.hotels) &&
+        value.hotels.every(isHotelListItem) &&
+        isHotelPagination(value.pagination)
+    )
+}
+
+// 登録済みの体験カテゴリー情報を検証
+function isHotelExperienceDetail(
+    value: unknown,
+): value is HotelExperienceDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        isValidId(value.experience_id) &&
+        typeof value.description === 'string'
+    )
+}
+
+// 登録済みの犬種別受け入れ条件を検証
+function isHotelDogAcceptanceDetail(
+    value: unknown,
+): value is HotelDogAcceptanceDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        isValidId(value.dog_breed_id) &&
+        typeof value.accepted === 'boolean' &&
+        (
+            value.max_dogs === null ||
+            isValidId(value.max_dogs)
+        ) &&
+        isNullableString(value.weight_limit) &&
+        isNullableString(value.notes)
+    )
+}
+
+// 登録済みのFAQ情報を検証
+function isHotelFaqDetail(
+    value: unknown,
+): value is HotelFaqDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        typeof value.question === 'string' &&
+        typeof value.answer === 'string' &&
+        isPositiveInteger(value.sort_order)
+    )
+}
+
+// 登録済みの宿画像情報を検証
+function isHotelImageDetail(
+    value: unknown,
+): value is HotelImageDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        typeof value.image_url === 'string' &&
+        value.image_url.trim().length > 0 &&
+        (
+            value.experience_id === null ||
+            isValidId(value.experience_id)
+        ) &&
+        isNullableString(value.caption) &&
+        isPositiveInteger(value.sort_order) &&
+        typeof value.is_primary === 'boolean'
+    )
+}
+
+// 管理者用宿詳細情報を検証
+function isHotelDetail(
+    value: unknown,
+): value is HotelDetail {
+    return (
+        isRecord(value) &&
+
+        // 基本情報
+        isValidId(value.id) &&
+        typeof value.name === 'string' &&
+        isValidId(value.prefecture_id) &&
+        typeof value.address === 'string' &&
+        isNullableString(value.description) &&
+        isNullableString(value.phone) &&
+        isNullableString(value.latitude) &&
+        isNullableString(value.longitude) &&
+
+        // 客室と料金
+        isNullableString(value.price_summary) &&
+        isNullableString(value.dog_additional_fee) &&
+        isNullableString(value.check_in) &&
+        isNullableString(value.check_out) &&
+
+        // 愛犬の宿泊条件
+        isNullableString(value.dog_stay_conditions) &&
+
+        // サイズ別受け入れ条件
+        typeof value.accepts_small_dogs === 'boolean' &&
+        typeof value.accepts_medium_dogs === 'boolean' &&
+        typeof value.accepts_large_dogs === 'boolean' &&
+        typeof value.accepts_giant_dogs === 'boolean' &&
+
+        // 人用設備・基本情報
+        isNullableString(value.facilities) &&
+        isNullableString(value.amenities) &&
+        isNullableString(value.parking_info) &&
+        isNullableString(value.access_info) &&
+
+        // 愛犬用設備・アメニティ
+        isNullableString(value.dog_facilities) &&
+        isNullableString(value.dog_amenities) &&
+
+        // 外部リンク
+        isNullableString(value.reservation_url) &&
+        isNullableString(value.website_url) &&
+
+        // 公開設定
+        typeof value.published === 'boolean' &&
+
+        // 関連データ
+        Array.isArray(value.hotel_experiences) &&
+        value.hotel_experiences.every(
+            isHotelExperienceDetail,
+        ) &&
+        Array.isArray(value.hotel_dog_acceptances) &&
+        value.hotel_dog_acceptances.every(
+            isHotelDogAcceptanceDetail,
+        ) &&
+        Array.isArray(value.hotel_faqs) &&
+        value.hotel_faqs.every(isHotelFaqDetail) &&
+        Array.isArray(value.hotel_images) &&
+        value.hotel_images.every(isHotelImageDetail)
+    )
+}
+
+// 宿詳細取得APIのレスポンスを検証
+function isHotelDetailResponse(
+    value: unknown,
+): value is HotelDetailResponse {
+    return (
+        isRecord(value) &&
+        isHotelDetail(value.hotel)
+    )
+}
+
+// 宿削除APIのレスポンスを検証
+function isHotelDeleteResponse(
+    value: unknown,
+): value is HotelDeleteResponse {
+    return (
+        isRecord(value) &&
+        typeof value.message === 'string' &&
+        value.message.trim().length > 0
+    )
+}
+
 export async function createHotel(
     data: HotelFormData,
-): Promise<HotelCreateResponse> {
+ ): Promise<HotelCreateResponse> {
 
     const csrfToken = await getCsrfToken()
     const formData = buildHotelFormData(data)
@@ -120,6 +363,332 @@ export async function createHotel(
         throw new Error(
             '登録結果を確認できませんでした。' +
             '再登録前に宿が保存されているか確認してください。',
+        )
+    }
+
+    return responseData
+}
+
+// 管理者用宿一覧の取得
+export async function getAdminHotels(
+    params: HotelListParams = {},
+    signal?: AbortSignal,
+ ): Promise<HotelListResponse> {
+
+    // 検索パラメータの組み立て
+    const searchParams = new URLSearchParams()
+
+    if (params.keyword?.trim()) {
+        searchParams.set(
+            'keyword',
+            params.keyword.trim(),
+        )
+    }
+
+    if (params.published !== undefined) {
+        searchParams.set(
+            'published',
+            params.published,
+        )
+    }
+
+    if (params.page !== undefined) {
+        searchParams.set(
+            'page',
+            String(params.page),
+        )
+    }
+
+    const query = searchParams.toString()
+
+    const endpoint = query
+        ? `/api/v1/admin/hotels?${query}`
+        : '/api/v1/admin/hotels'
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(endpoint, {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+                Accept: 'application/json',
+            },
+            cache: 'no-store',
+            signal,
+        })
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        throw new Error(
+            '宿一覧の取得中に通信エラーが発生しました',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    let responseData: unknown
+
+    try {
+        responseData = await response.json()
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        responseData = null
+    }
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿一覧の取得に失敗しました'
+
+        throw new HotelApiError(
+            message,
+            response.status,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isHotelListResponse(responseData)) {
+        throw new Error(
+            '宿一覧のレスポンス形式が不正です',
+        )
+    }
+
+    return responseData
+}
+
+// 管理者用宿詳細情報の取得
+export async function getAdminHotel(
+    id: number,
+    signal?: AbortSignal,
+ ): Promise<HotelDetailResponse> {
+
+    // 宿IDの検証
+    if (!isValidId(id)) {
+        throw new Error(
+            '宿IDが不正です',
+        )
+    }
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(
+            `/api/v1/admin/hotels/${id}`,
+            {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                    Accept: 'application/json',
+                },
+                cache: 'no-store',
+                signal,
+            },
+        )
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        throw new Error(
+            '宿詳細情報の取得中に通信エラーが発生しました',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    let responseData: unknown
+
+    try {
+        responseData = await response.json()
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        responseData = null
+    }
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿詳細情報の取得に失敗しました'
+
+        throw new HotelApiError(
+            message,
+            response.status,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isHotelDetailResponse(responseData)) {
+        throw new Error(
+            '宿詳細情報のレスポンス形式が不正です',
+        )
+    }
+
+    return responseData
+}
+
+// 管理者用宿更新API
+export async function updateHotel(
+    id: number,
+    data: HotelEditFormData,
+ ): Promise<HotelUpdateResponse> {
+
+    // 宿IDの検証
+    if (!isValidId(id)) {
+        throw new Error(
+            '宿IDが不正です',
+        )
+    }
+
+    // CSRFトークンの取得
+    const csrfToken = await getCsrfToken()
+
+    // 編集用FormDataの生成
+    const formData = buildHotelEditFormData(data)
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(
+            `/api/v1/admin/hotels/${id}`,
+            {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+                body: formData,
+            },
+        )
+    } catch (error) {
+        throw new Error(
+            '宿更新APIとの通信に失敗しました。' +
+            '更新済みの可能性があるため、再更新前に確認してください。',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    const responseData: unknown =
+        await response.json().catch(() => null)
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿の更新に失敗しました'
+
+        const errors =
+            isRecord(responseData) &&
+            Array.isArray(responseData.errors)
+                ? responseData.errors.filter(
+                    isHotelFieldError,
+                )
+                : []
+
+        throw new HotelApiError(
+            message,
+            response.status,
+            errors,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isHotelCreateResponse(responseData)) {
+        throw new Error(
+            '更新結果を確認できませんでした。' +
+            '再更新前に宿が更新されているか確認してください。',
+        )
+    }
+
+    return responseData
+}
+
+// 管理者用宿削除API
+export async function deleteHotel(
+    id: number,
+ ): Promise<HotelDeleteResponse> {
+
+    // 宿IDの検証
+    if (!isValidId(id)) {
+        throw new Error(
+            '宿IDが不正です',
+        )
+    }
+
+    // CSRFトークンの取得
+    const csrfToken = await getCsrfToken()
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(
+            `/api/v1/admin/hotels/${id}`,
+            {
+                method: 'DELETE',
+                credentials: 'include',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                },
+            },
+        )
+    } catch (error) {
+        throw new Error(
+            '宿削除APIとの通信に失敗しました。' +
+            '削除済みの可能性があるため、再削除前に確認してください。',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    const responseData: unknown =
+        await response.json().catch(() => null)
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿の削除に失敗しました'
+
+        throw new HotelApiError(
+            message,
+            response.status,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isHotelDeleteResponse(responseData)) {
+        throw new Error(
+            '削除結果を確認できませんでした。' +
+            '再削除前に宿が削除されているか確認してください。',
         )
     }
 
