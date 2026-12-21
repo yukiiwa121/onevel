@@ -15,6 +15,51 @@ module Api
                 class ImageUploadError < StandardError
                 end
 
+                def index
+                    hotels = Hotel.includes(:prefecture)
+                                .order(updated_at: :desc, id: :desc)
+
+                    if params[:keyword].present?
+                        keyword = ActiveRecord::Base.sanitize_sql_like(
+                            params[:keyword].to_s.strip
+                        )
+
+                        hotels = hotels.where(
+                            "hotels.name ILIKE ?", "%#{keyword}%"
+                        )
+                    end
+
+                    case params[:published]
+                    when "true"
+                        hotels = hotels.published
+                    when "false"
+                        hotels = hotels.unpublished
+                    end
+
+                    page = [ params[:page].to_s.to_i, 1 ].max
+
+                    hotels = hotels.page(page).per(20)
+
+                    render json: {
+                        hotels: hotels.map do |hotel|
+                            {
+                                id: hotel.id,
+                                name: hotel.name,
+                                prefecture_name: hotel.prefecture.name,
+                                address: hotel.address,
+                                published: hotel.published,
+                                updated_at: hotel.updated_at
+                            }
+                        end,
+                        pagination: {
+                            current_page: hotels.current_page,
+                            per_page: hotels.limit_value,
+                            total_count: hotels.total_count,
+                            total_pages: hotels.total_pages
+                        }
+                    }, status: :ok
+                end
+
                 def create
                     uploaded_blobs =[]
                     registration_completed = false

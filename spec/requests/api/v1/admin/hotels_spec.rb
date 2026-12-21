@@ -85,6 +85,254 @@ RSpec.describe "Admin Hotels API", type: :request do
     }
   end
 
+    describe "GET /api/v1/admin/hotels" do
+    context "管理者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      let!(:published_hotel) do
+        hotel = Hotel.create!(
+          name: "森のホテル",
+          prefecture: prefecture,
+          address: "東京都新宿区",
+          accepts_large_dogs: true
+        )
+
+        golden_retriever
+
+        hotel_image = hotel.hotel_images.build
+        hotel_image.image.attach(
+          io: File.open(
+            Rails.root.join("spec/fixtures/files/valid.jpg")
+          ),
+          filename: "valid.jpg",
+          content_type: "image/jpeg"
+        )
+        hotel_image.save!
+
+        hotel.update!(published: true)
+        hotel
+      end
+
+      let!(:unpublished_hotel) do
+        Hotel.create!(
+          name: "湖畔のコテージ",
+          prefecture: prefecture,
+          address: "東京都八王子市"
+        )
+      end
+
+      it "公開・非公開の宿一覧を取得できる" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to contain_exactly(
+          a_hash_including(
+            "id" => published_hotel.id,
+            "name" => published_hotel.name,
+            "prefecture_name" => prefecture.name,
+            "address" => published_hotel.address,
+            "published" => true
+          ),
+          a_hash_including(
+            "id" => unpublished_hotel.id,
+            "published" => false
+          )
+        )
+
+        expect(json["pagination"]).to eq(
+          {
+            "current_page" => 1,
+            "per_page" => 20,
+            "total_count" => 2,
+            "total_pages" => 1
+          }
+        )
+      end
+
+      it "更新日時の降順で宿を取得できる" do
+        published_hotel.update!(updated_at: 2.days.ago)
+        unpublished_hotel.update!(updated_at: 1.day.ago)
+
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ unpublished_hotel.id, published_hotel.id ]
+        )
+      end
+
+      it "宿名の部分一致検索ができる" do
+        get "/api/v1/admin/hotels",
+            params: { keyword: "ホテル" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ published_hotel.id ]
+        )
+      end
+
+      it "公開済みの宿に絞り込める" do
+        get "/api/v1/admin/hotels",
+            params: { published: "true" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ published_hotel.id ]
+        )
+      end
+
+      it "非公開の宿に絞り込める" do
+        get "/api/v1/admin/hotels",
+            params: { published: "false" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ unpublished_hotel.id ]
+        )
+      end
+
+      it "宿名検索と公開状態の絞り込みを組み合わせられる" do
+        get "/api/v1/admin/hotels",
+            params: {
+              keyword: "ホテル",
+              published: "false"
+            }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to be_empty
+        expect(json["pagination"]["total_count"]).to eq(0)
+      end
+
+      it "1ページ20件でページネーションできる" do
+        19.times do |index|
+          Hotel.create!(
+            name: "テストホテル#{index}",
+            prefecture: prefecture,
+            address: "東京都"
+          )
+        end
+
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        first_page = JSON.parse(response.body)
+
+        expect(first_page["hotels"].size).to eq(20)
+
+        expect(first_page["pagination"]).to eq(
+          {
+            "current_page" => 1,
+            "per_page" => 20,
+            "total_count" => 21,
+            "total_pages" => 2
+          }
+        )
+
+        get "/api/v1/admin/hotels",
+            params: { page: 2 }
+
+        expect(response).to have_http_status(:ok)
+
+        second_page = JSON.parse(response.body)
+
+        expect(second_page["hotels"].size).to eq(1)
+        expect(second_page["pagination"]["current_page"]).to eq(2)
+
+        expect(
+          first_page["hotels"].pluck("id") &
+          second_page["hotels"].pluck("id")
+        ).to be_empty
+      end
+
+      it "該当する宿がない場合は空の一覧を返す" do
+        get "/api/v1/admin/hotels",
+            params: { keyword: "存在しない宿" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to be_empty
+        expect(json["pagination"]["total_count"]).to eq(0)
+        expect(json["pagination"]["total_pages"]).to eq(0)
+      end
+    end
+
+    context "ログインしていない場合" do
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "一般会員としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: member.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context "宿運営者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: operator.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+  end
+
   describe "POST /api/v1/admin/hotels" do
     context "管理者としてログインしている場合" do
       before do
