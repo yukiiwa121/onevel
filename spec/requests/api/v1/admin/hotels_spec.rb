@@ -1535,6 +1535,297 @@ RSpec.describe "Admin Hotels API", type: :request do
         end
   end
 
+    describe "DELETE /api/v1/admin/hotels/:id" do
+      include ActiveJob::TestHelper
+
+      let!(:hotel) do
+          Hotel.create!(
+              name: "森のホテル",
+              prefecture: prefecture,
+              address: "東京都新宿区",
+              accepts_large_dogs: true
+          )
+      end
+
+      context "管理者としてログインしている場合" do
+          before do
+              post "/api/v1/login",
+                  params: {
+                      email: admin.email,
+                      password: password
+                  },
+                  as: :json
+          end
+
+          it "削除した宿の画像ファイルが削除される" do
+              hotel_image = hotel.hotel_images.build(
+                  caption: "宿の外観",
+                  sort_order: 1,
+                  is_primary: true
+              )
+
+              File.open(
+                  Rails.root.join("spec/fixtures/files/valid.jpg")
+              ) do |file|
+                  hotel_image.image.attach(
+                      io: file,
+                      filename: "valid.jpg",
+                      content_type: "image/jpeg"
+                  )
+                  hotel_image.save!
+              end
+
+              attachment_id = hotel_image.image.attachment.id
+              blob = hotel_image.image.blob
+              blob_id = blob.id
+              key = blob.key
+              service = blob.service
+
+              expect(service.exist?(key)).to be true
+
+              perform_enqueued_jobs(only: ActiveStorage::PurgeJob) do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end
+
+              expect(response).to have_http_status(:ok)
+
+              expect(
+                  ActiveStorage::Attachment.exists?(attachment_id)
+              ).to be false
+
+              expect(
+                  ActiveStorage::Blob.exists?(blob_id)
+              ).to be false
+
+              expect(service.exist?(key)).to be false
+          end
+
+          it "他の宿や共通マスターデータに影響しない" do
+              hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true
+              )
+
+              other_hotel = Hotel.create!(
+                  name: "別のホテル",
+                  prefecture: prefecture,
+                  address: "東京都渋谷区",
+                  accepts_large_dogs: true
+              )
+
+              other_experience = other_hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "ドッグランを利用できます"
+              )
+
+              other_acceptance = other_hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true
+              )
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.to change(Hotel, :count).by(-1)
+
+              expect(response).to have_http_status(:ok)
+
+              expect(Hotel.exists?(hotel.id)).to be false
+              expect(Hotel.exists?(other_hotel.id)).to be true
+
+              expect(
+                  HotelExperience.exists?(other_experience.id)
+              ).to be true
+
+              expect(
+                  HotelDogAcceptance.exists?(other_acceptance.id)
+              ).to be true
+
+              expect(Prefecture.exists?(prefecture.id)).to be true
+              expect(Experience.exists?(dog_run.id)).to be true
+              expect(DogBreed.exists?(golden_retriever.id)).to be true
+              expect(User.exists?(admin.id)).to be true
+          end
+
+          it "削除に失敗した場合は変更を取り消す" do
+              hotel_experience = hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              allow(Hotel).to receive(:find)
+                  .with(hotel.id.to_s)
+                  .and_return(hotel)
+
+              allow(hotel).to receive(:destroy!) do
+                  hotel.hotel_experiences.destroy_all
+                  raise ActiveRecord::RecordNotDestroyed.new(
+                      "削除に失敗しました",
+                      hotel
+                  )
+              end
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.not_to change(Hotel, :count)
+
+              expect(response).to have_http_status(:unprocessable_content)
+
+              expect(Hotel.exists?(hotel.id)).to be true
+
+              expect(
+                  HotelExperience.exists?(hotel_experience.id)
+              ).to be true
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq("宿情報の削除に失敗しました")
+          end
+
+          it "存在しない宿は削除できない" do
+              expect do
+                  delete "/api/v1/admin/hotels/0",
+                      as: :json
+              end.not_to change(Hotel, :count)
+
+              expect(response).to have_http_status(:not_found)
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq("宿が見つかりませんでした")
+          end
+
+          it "宿と関連データを削除できる" do
+              hotel_experience = hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              hotel_dog_acceptance = hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true,
+                  max_dogs: 2
+              )
+
+              hotel_faq = hotel.hotel_faqs.create!(
+                  question: "犬用の食事はありますか？",
+                  answer: "あります",
+                  sort_order: 1
+              )
+
+              hotel_image = hotel.hotel_images.build(
+                  caption: "宿の外観",
+                  sort_order: 1,
+                  is_primary: true
+              )
+
+              File.open(
+                  Rails.root.join("spec/fixtures/files/valid.jpg")
+              ) do |file|
+                  hotel_image.image.attach(
+                      io: file,
+                      filename: "valid.jpg",
+                      content_type: "image/jpeg"
+                  )
+                  hotel_image.save!
+              end
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.to change(Hotel, :count).by(-1)
+
+              expect(response).to have_http_status(:ok)
+
+              expect(Hotel.exists?(hotel.id)).to be false
+
+              expect(
+                  HotelExperience.exists?(hotel_experience.id)
+              ).to be false
+
+              expect(
+                  HotelDogAcceptance.exists?(hotel_dog_acceptance.id)
+              ).to be false
+
+              expect(
+                  HotelFaq.exists?(hotel_faq.id)
+              ).to be false
+
+              expect(
+                  HotelImage.exists?(hotel_image.id)
+              ).to be false
+
+              json = JSON.parse(response.body)
+
+              expect(json["message"]).to eq("宿情報を削除しました")
+          end
+      end
+
+      context "ログインしていない場合" do
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:unauthorized)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+      end
+
+      context "一般会員としてログインしている場合" do
+        before do
+            post "/api/v1/login",
+                params: {
+                    email: member.email,
+                    password: password
+                },
+                as: :json
+        end
+
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:forbidden)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+    end
+
+    context "宿運営者としてログインしている場合" do
+        before do
+            post "/api/v1/login",
+                params: {
+                    email: operator.email,
+                    password: password
+                },
+                as: :json
+        end
+
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:forbidden)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+    end
+  end
+
   describe "POST /api/v1/admin/hotels" do
     context "管理者としてログインしている場合" do
       before do

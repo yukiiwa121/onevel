@@ -316,6 +316,28 @@ module Api
                     end
                 end
 
+                def destroy
+                    hotel = Hotel.find(params[:id])
+
+                    hotel.with_lock do
+                        hotel.destroy!
+                    end
+
+                    render json: {
+                        message: "宿情報を削除しました"
+                    }, status: :ok
+
+                 rescue ActiveRecord::RecordNotFound
+                    render json: {
+                        error: "宿が見つかりませんでした"
+                    }, status: :not_found
+
+                 rescue ActiveRecord::RecordNotDestroyed
+                    render json: {
+                        error: "宿情報の削除に失敗しました"
+                    }, status: :unprocessable_content
+                end
+
                 private
 
                 def hotel_detail_json(hotel)
