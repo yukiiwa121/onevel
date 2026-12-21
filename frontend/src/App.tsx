@@ -8,6 +8,8 @@ import ForbiddenPage from './pages/ForbiddenPage'
 import DashboardPage from './pages/admin/DashboardPage'
 import HotelCreatePage from './pages/admin/HotelCreatePage'
 import HotelListPage from './pages/admin/HotelListPage'
+import HotelDetailPage from './pages/admin/HotelDetailPage'
+import HotelEditPage from './pages/admin/HotelEditPage'
 
 function App() {
   return (
@@ -24,6 +26,8 @@ function App() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="hotels" element={<HotelListPage />} />
           <Route path="hotels/new" element={<HotelCreatePage />} />
+          <Route path="hotels/:id" element={<HotelDetailPage />} />
+          <Route path="hotels/:id/edit" element={<HotelEditPage />} />
       </Route> 
     </Routes>
   )
