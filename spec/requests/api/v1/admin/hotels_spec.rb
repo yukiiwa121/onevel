@@ -85,6 +85,1747 @@ RSpec.describe "Admin Hotels API", type: :request do
     }
   end
 
+  describe "GET /api/v1/admin/hotels" do
+    context "管理者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      let!(:published_hotel) do
+        hotel = Hotel.create!(
+          name: "森のホテル",
+          prefecture: prefecture,
+          address: "東京都新宿区",
+          accepts_large_dogs: true
+        )
+
+        golden_retriever
+
+        hotel_image = hotel.hotel_images.build
+        hotel_image.image.attach(
+          io: File.open(
+            Rails.root.join("spec/fixtures/files/valid.jpg")
+          ),
+          filename: "valid.jpg",
+          content_type: "image/jpeg"
+        )
+        hotel_image.save!
+
+        hotel.update!(published: true)
+        hotel
+      end
+
+      let!(:unpublished_hotel) do
+        Hotel.create!(
+          name: "湖畔のコテージ",
+          prefecture: prefecture,
+          address: "東京都八王子市"
+        )
+      end
+
+      it "公開・非公開の宿一覧を取得できる" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to contain_exactly(
+          a_hash_including(
+            "id" => published_hotel.id,
+            "name" => published_hotel.name,
+            "prefecture_name" => prefecture.name,
+            "address" => published_hotel.address,
+            "published" => true
+          ),
+          a_hash_including(
+            "id" => unpublished_hotel.id,
+            "published" => false
+          )
+        )
+
+        expect(json["pagination"]).to eq(
+          {
+            "current_page" => 1,
+            "per_page" => 20,
+            "total_count" => 2,
+            "total_pages" => 1
+          }
+        )
+      end
+
+      it "更新日時の降順で宿を取得できる" do
+        published_hotel.update!(updated_at: 2.days.ago)
+        unpublished_hotel.update!(updated_at: 1.day.ago)
+
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ unpublished_hotel.id, published_hotel.id ]
+        )
+      end
+
+      it "宿名の部分一致検索ができる" do
+        get "/api/v1/admin/hotels",
+            params: { keyword: "ホテル" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ published_hotel.id ]
+        )
+      end
+
+      it "公開済みの宿に絞り込める" do
+        get "/api/v1/admin/hotels",
+            params: { published: "true" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ published_hotel.id ]
+        )
+      end
+
+      it "非公開の宿に絞り込める" do
+        get "/api/v1/admin/hotels",
+            params: { published: "false" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"].pluck("id")).to eq(
+          [ unpublished_hotel.id ]
+        )
+      end
+
+      it "宿名検索と公開状態の絞り込みを組み合わせられる" do
+        get "/api/v1/admin/hotels",
+            params: {
+              keyword: "ホテル",
+              published: "false"
+            }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to be_empty
+        expect(json["pagination"]["total_count"]).to eq(0)
+      end
+
+      it "1ページ20件でページネーションできる" do
+        19.times do |index|
+          Hotel.create!(
+            name: "テストホテル#{index}",
+            prefecture: prefecture,
+            address: "東京都"
+          )
+        end
+
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:ok)
+
+        first_page = JSON.parse(response.body)
+
+        expect(first_page["hotels"].size).to eq(20)
+
+        expect(first_page["pagination"]).to eq(
+          {
+            "current_page" => 1,
+            "per_page" => 20,
+            "total_count" => 21,
+            "total_pages" => 2
+          }
+        )
+
+        get "/api/v1/admin/hotels",
+            params: { page: 2 }
+
+        expect(response).to have_http_status(:ok)
+
+        second_page = JSON.parse(response.body)
+
+        expect(second_page["hotels"].size).to eq(1)
+        expect(second_page["pagination"]["current_page"]).to eq(2)
+
+        expect(
+          first_page["hotels"].pluck("id") &
+          second_page["hotels"].pluck("id")
+        ).to be_empty
+      end
+
+      it "該当する宿がない場合は空の一覧を返す" do
+        get "/api/v1/admin/hotels",
+            params: { keyword: "存在しない宿" }
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)
+
+        expect(json["hotels"]).to be_empty
+        expect(json["pagination"]["total_count"]).to eq(0)
+        expect(json["pagination"]["total_pages"]).to eq(0)
+      end
+    end
+
+    context "ログインしていない場合" do
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "一般会員としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: member.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context "宿運営者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: operator.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿一覧を取得できない" do
+        get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe "GET /api/v1/admin/hotels/:id" do
+    let!(:hotel) do
+      Hotel.create!(
+        name: "森のホテル",
+        prefecture: prefecture,
+        address: "東京都新宿区",
+        description: "愛犬と自然を楽しめる宿",
+        accepts_large_dogs: true
+      )
+    end
+
+    context "管理者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      def create_hotel_image(hotel, **attributes)
+        hotel_image = hotel.hotel_images.build(attributes)
+
+        File.open(
+          Rails.root.join("spec/fixtures/files/valid.jpg")
+        ) do |file|
+          hotel_image.image.attach(
+            io: file,
+            filename: "valid.jpg",
+            content_type: "image/jpeg"
+          )
+          hotel_image.save!
+        end
+
+        hotel_image
+      end
+
+      it "公開済みの宿の基本情報と関連データを取得できる" do
+        hotel_experience = hotel.hotel_experiences.create!(
+          experience: dog_run,
+          description: "広いドッグランがある"
+        )
+
+        dog_acceptance = hotel.hotel_dog_acceptances.create!(
+          dog_breed: golden_retriever,
+          accepted: true,
+          max_dogs: 2
+        )
+
+        faq = hotel.hotel_faqs.create!(
+          question: "大型犬も宿泊できますか？",
+          answer: "宿泊できます",
+          sort_order: 1
+        )
+
+        create_hotel_image(hotel)
+        hotel.update!(published: true)
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json).to include(
+          "id" => hotel.id,
+          "name" => hotel.name,
+          "prefecture_id" => prefecture.id,
+          "address" => hotel.address,
+          "description" => hotel.description,
+          "accepts_large_dogs" => true,
+          "published" => true
+        )
+
+        expect(json["hotel_experiences"]).to contain_exactly(
+          a_hash_including(
+            "id" => hotel_experience.id,
+            "experience_id" => dog_run.id,
+            "description" => hotel_experience.description
+          )
+        )
+
+        expect(json["hotel_dog_acceptances"]).to contain_exactly(
+          a_hash_including(
+            "id" => dog_acceptance.id,
+            "dog_breed_id" => golden_retriever.id,
+            "accepted" => true,
+            "max_dogs" => 2
+          )
+        )
+
+        expect(json["hotel_faqs"]).to contain_exactly(
+          a_hash_including(
+            "id" => faq.id,
+            "question" => faq.question,
+            "answer" => faq.answer,
+            "sort_order" => 1
+          )
+        )
+      end
+
+      it "非公開の宿を取得できる" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["id"]).to eq(hotel.id)
+        expect(json["published"]).to be(false)
+      end
+
+      it "宿画像のURL・トップ画像設定・体験カテゴリを取得できる" do
+        hotel.hotel_experiences.create!(
+          experience: dog_run,
+          description: "ドッグランがある"
+        )
+
+        hotel_image = create_hotel_image(
+          hotel,
+          experience: dog_run,
+          caption: "ドッグランの写真",
+          sort_order: 1,
+          is_primary: true
+        )
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_images"]).to contain_exactly(
+          a_hash_including(
+            "id" => hotel_image.id,
+            "experience_id" => dog_run.id,
+            "caption" => "ドッグランの写真",
+            "sort_order" => 1,
+            "is_primary" => true,
+            "image_url" => a_string_starting_with(
+              "/rails/active_storage/blobs/"
+            )
+          )
+        )
+      end
+
+      it "FAQと宿画像を指定された表示順で取得できる" do
+        second_faq = hotel.hotel_faqs.create!(
+          question: "質問2",
+          answer: "回答2",
+          sort_order: 2
+        )
+
+        first_faq = hotel.hotel_faqs.create!(
+          question: "質問1",
+          answer: "回答1",
+          sort_order: 1
+        )
+
+        second_image = create_hotel_image(
+          hotel,
+          sort_order: 2,
+          is_primary: true
+        )
+
+        first_image = create_hotel_image(
+          hotel,
+          sort_order: 1
+        )
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_faqs"].pluck("id")).to eq(
+          [ first_faq.id, second_faq.id ]
+        )
+
+        expect(json["hotel_images"].pluck("id")).to eq(
+          [ first_image.id, second_image.id ]
+        )
+      end
+
+      it "関連データが存在しない場合は空配列を返す" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_experiences"]).to eq([])
+        expect(json["hotel_dog_acceptances"]).to eq([])
+        expect(json["hotel_faqs"]).to eq([])
+        expect(json["hotel_images"]).to eq([])
+      end
+
+      it "存在しない宿の場合は404を返す" do
+        get "/api/v1/admin/hotels/0"
+
+        expect(response).to have_http_status(:not_found)
+
+        json = JSON.parse(response.body)
+
+        expect(json["error"]).to eq(
+          "宿が見つかりませんでした"
+        )
+      end
+    end
+
+    context "ログインしていない場合" do
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "一般会員としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: member.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context "宿運営者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: operator.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe "PATCH /api/v1/admin/hotels/:id" do
+        let!(:hotel) do
+            Hotel.create!(
+                name: "森のホテル",
+                prefecture: prefecture,
+                address: "東京都新宿区",
+                description: "愛犬と自然を楽しめる宿",
+                accepts_large_dogs: true
+            )
+        end
+
+        context "管理者としてログインしている場合" do
+            before do
+                post "/api/v1/login",
+                    params: {
+                        email: admin.email,
+                        password: password
+                    },
+                    as: :json
+            end
+
+            it "宿の基本情報を更新できる" do
+                patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                        hotel: {
+                            name: "湖畔のホテル",
+                            address: "東京都八王子市",
+                            description: "愛犬と湖畔を散策できる宿"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:ok)
+
+                hotel.reload
+
+                expect(hotel.name).to eq("湖畔のホテル")
+                expect(hotel.address).to eq("東京都八王子市")
+                expect(hotel.description).to eq(
+                    "愛犬と湖畔を散策できる宿"
+                )
+
+                json = JSON.parse(response.body)
+
+                expect(json["message"]).to eq("宿情報を更新しました")
+                expect(json["hotel"]["id"]).to eq(hotel.id)
+                expect(json["hotel"]["name"]).to eq("湖畔のホテル")
+            end
+
+            it "送信されていない基本情報は変更しない" do
+                patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                        hotel: {
+                            name: "新しいホテル名"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:ok)
+
+                hotel.reload
+
+                expect(hotel.name).to eq("新しいホテル名")
+                expect(hotel.prefecture_id).to eq(prefecture.id)
+                expect(hotel.address).to eq("東京都新宿区")
+                expect(hotel.description).to eq(
+                    "愛犬と自然を楽しめる宿"
+                )
+                expect(hotel.accepts_large_dogs).to be true
+                expect(hotel.published).to be false
+            end
+
+            it "存在しない宿は更新できない" do
+                patch "/api/v1/admin/hotels/0",
+                    params: {
+                        hotel: {
+                            name: "変更後のホテル"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:not_found)
+
+                json = JSON.parse(response.body)
+
+                expect(json["error"]).to eq(
+                    "宿が見つかりませんでした"
+                )
+            end
+
+            context "関連データが登録されている場合" do
+                let!(:hotel_experience) do
+                    hotel.hotel_experiences.create!(
+                        experience: dog_run,
+                        description: "広いドッグランがあります"
+                    )
+                end
+
+                let!(:hotel_dog_acceptance) do
+                    hotel.hotel_dog_acceptances.create!(
+                        dog_breed: golden_retriever,
+                        accepted: true,
+                        max_dogs: 2
+                    )
+                end
+
+                let!(:hotel_faq) do
+                    hotel.hotel_faqs.create!(
+                        question: "犬用の食事はありますか？",
+                        answer: "あります",
+                        sort_order: 1
+                    )
+                end
+
+              it "関連データを新しい内容に置き換えられる" do
+                  patch "/api/v1/admin/hotels/#{hotel.id}",
+                      params: {
+                          hotel: {
+                              hotel_experiences: {
+                                  "0" => {
+                                      experience_id: walking.id,
+                                      description: "森林散策を楽しめます"
+                                  }
+                              },
+                              hotel_dog_acceptances: {
+                                  "0" => {
+                                      dog_breed_id: shiba.id,
+                                      accepted: true,
+                                      max_dogs: 1
+                                  }
+                              },
+                              hotel_faqs: {
+                                  "0" => {
+                                      question: "駐車場はありますか？",
+                                      answer: "無料駐車場があります",
+                                      sort_order: 1
+                                  }
+                              }
+                          }
+                      },
+                      as: :json
+
+                  expect(response).to have_http_status(:ok)
+
+                  hotel.reload
+
+                  expect(hotel.hotel_experiences.count).to eq(1)
+                  expect(hotel.hotel_experiences.first.experience_id).to eq(
+                      walking.id
+                  )
+                  expect(hotel.hotel_experiences.first.description).to eq(
+                      "森林散策を楽しめます"
+                  )
+
+                  expect(hotel.hotel_dog_acceptances.count).to eq(1)
+                  expect(hotel.hotel_dog_acceptances.first.dog_breed_id).to eq(
+                      shiba.id
+                  )
+                  expect(hotel.hotel_dog_acceptances.first.max_dogs).to eq(1)
+
+                  expect(hotel.hotel_faqs.count).to eq(1)
+                  expect(hotel.hotel_faqs.first.question).to eq(
+                      "駐車場はありますか？"
+                  )
+                  expect(hotel.hotel_faqs.first.answer).to eq(
+                      "無料駐車場があります"
+                  )
+              end
+
+              it "送信されていない関連データは保持する" do
+                  patch "/api/v1/admin/hotels/#{hotel.id}",
+                      params: {
+                          hotel: {
+                              name: "新しいホテル名"
+                          }
+                      },
+                      as: :json
+
+                  expect(response).to have_http_status(:ok)
+
+                  hotel.reload
+
+                  expect(hotel.name).to eq("新しいホテル名")
+
+                  expect(hotel.hotel_experiences.pluck(:id)).to eq(
+                      [ hotel_experience.id ]
+                  )
+                  expect(hotel.hotel_dog_acceptances.pluck(:id)).to eq(
+                      [ hotel_dog_acceptance.id ]
+                  )
+                  expect(hotel.hotel_faqs.pluck(:id)).to eq(
+                      [ hotel_faq.id ]
+                  )
+              end
+
+              it "空文字列を送信すると関連データを全削除できる" do
+                  patch "/api/v1/admin/hotels/#{hotel.id}",
+                      params: {
+                          hotel: {
+                              hotel_experiences: "",
+                              hotel_dog_acceptances: "",
+                              hotel_faqs: ""
+                          }
+                      },
+                      as: :json
+
+                  expect(response).to have_http_status(:ok)
+
+                  hotel.reload
+
+                  expect(hotel.hotel_experiences).to be_empty
+                  expect(hotel.hotel_dog_acceptances).to be_empty
+                  expect(hotel.hotel_faqs).to be_empty
+              end
+            end
+
+            context "画像が登録されている場合" do
+                  let!(:hotel_experience) do
+                      hotel.hotel_experiences.create!(
+                          experience: dog_run,
+                          description: "広いドッグランがあります"
+                      )
+                  end
+
+                  let!(:primary_image) do
+                      create_hotel_image(
+                          hotel,
+                          caption: "宿の外観",
+                          sort_order: 1,
+                          is_primary: true
+                      )
+                  end
+
+                  let!(:secondary_image) do
+                      create_hotel_image(
+                          hotel,
+                          experience_id: dog_run.id,
+                          caption: "ドッグラン",
+                          sort_order: 2,
+                          is_primary: false
+                      )
+                  end
+
+                  def create_hotel_image(hotel, **attributes)
+                      hotel_image = hotel.hotel_images.build(attributes)
+
+                      File.open(
+                          Rails.root.join("spec/fixtures/files/valid.jpg")
+                      ) do |file|
+                          hotel_image.image.attach(
+                              io: file,
+                              filename: "valid.jpg",
+                              content_type: "image/jpeg"
+                          )
+                          hotel_image.save!
+                      end
+
+                      hotel_image
+                  end
+
+                  it "同じ画像を更新対象と削除対象に指定することはできない" do
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      existing_hotel_images: {
+                                          "0" => {
+                                              id: secondary_image.id,
+                                              caption: "変更後の画像"
+                                          }
+                                      },
+                                      deleted_hotel_image_ids: [
+                                          secondary_image.id
+                                      ]
+                                  }
+                              },
+                              as: :json
+                      end.not_to change(HotelImage, :count)
+
+                      expect(response).to have_http_status(:bad_request)
+
+                      expect(secondary_image.reload.caption).to eq(
+                          "ドッグラン"
+                      )
+                      expect(secondary_image.image).to be_attached
+                  end
+
+                  it "画像情報を送信しない場合は既存画像を保持する" do
+                      primary_blob_id = primary_image.image.blob.id
+                      secondary_blob_id = secondary_image.image.blob.id
+
+                      patch "/api/v1/admin/hotels/#{hotel.id}",
+                          params: {
+                              hotel: {
+                                  name: "新しいホテル名"
+                              }
+                          },
+                          as: :json
+
+                      expect(response).to have_http_status(:ok)
+
+                      expect(hotel.reload.hotel_images.count).to eq(2)
+
+                      expect(primary_image.reload.image.blob.id).to eq(
+                          primary_blob_id
+                      )
+                      expect(secondary_image.reload.image.blob.id).to eq(
+                          secondary_blob_id
+                      )
+
+                      expect(primary_image.is_primary).to be true
+                      expect(secondary_image.experience_id).to eq(dog_run.id)
+                  end
+
+                  it "既存画像を保持したまま新しい画像を追加できる" do
+                    image = fixture_file_upload(
+                        "valid.jpg",
+                        "image/jpeg"
+                    )
+
+                    expect do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    hotel_images: {
+                                        "0" => {
+                                            image: image,
+                                            experience_id: dog_run.id,
+                                            caption: "新しいドッグラン写真",
+                                            sort_order: 3,
+                                            is_primary: false
+                                        }
+                                    }
+                                }
+                            }
+                    end.to change(HotelImage, :count).by(1)
+
+                    expect(response).to have_http_status(:ok)
+
+                    expect(hotel.reload.hotel_images.count).to eq(3)
+
+                    expect(HotelImage.exists?(primary_image.id)).to be true
+                    expect(HotelImage.exists?(secondary_image.id)).to be true
+
+                    new_image = hotel.hotel_images.find_by!(
+                        caption: "新しいドッグラン写真"
+                    )
+
+                    expect(new_image.image).to be_attached
+                    expect(new_image.experience_id).to eq(dog_run.id)
+                    expect(new_image.sort_order).to eq(3)
+                    expect(new_image.is_primary).to be false
+                  end
+
+                  it "指定した既存画像だけを削除できる" do
+                    expect do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    deleted_hotel_image_ids: [
+                                        secondary_image.id
+                                    ]
+                                }
+                            },
+                            as: :json
+                    end.to change(HotelImage, :count).by(-1)
+
+                    expect(response).to have_http_status(:ok)
+
+                    expect(hotel.reload.hotel_images.count).to eq(1)
+
+                    expect(
+                        HotelImage.exists?(secondary_image.id)
+                    ).to be false
+
+                    expect(
+                        HotelImage.exists?(primary_image.id)
+                    ).to be true
+
+                    expect(primary_image.reload.image).to be_attached
+                    expect(primary_image.is_primary).to be true
+                  end
+
+                  it "画像ファイルを変更せず既存画像の設定を更新できる" do
+                    original_blob_id = secondary_image.image.blob.id
+
+                    expect do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    existing_hotel_images: {
+                                        "0" => {
+                                            id: secondary_image.id,
+                                            experience_id: "",
+                                            caption: "宿の庭",
+                                            sort_order: 3
+                                        }
+                                    }
+                                }
+                            },
+                            as: :json
+                    end.not_to change(HotelImage, :count)
+
+                    expect(response).to have_http_status(:ok)
+
+                    secondary_image.reload
+
+                    expect(secondary_image.caption).to eq("宿の庭")
+                    expect(secondary_image.sort_order).to eq(3)
+                    expect(secondary_image.experience_id).to be_nil
+                    expect(secondary_image.is_primary).to be false
+
+                    expect(secondary_image.image.blob.id).to eq(
+                        original_blob_id
+                    )
+                  end
+
+                  it "既存画像のトップ画像設定を切り替えられる" do
+                    primary_blob_id = primary_image.image.blob.id
+                    secondary_blob_id = secondary_image.image.blob.id
+
+                    patch "/api/v1/admin/hotels/#{hotel.id}",
+                        params: {
+                            hotel: {
+                                existing_hotel_images: {
+                                    "0" => {
+                                        id: secondary_image.id,
+                                        is_primary: true
+                                    },
+                                    "1" => {
+                                        id: primary_image.id,
+                                        is_primary: false
+                                    }
+                                }
+                            }
+                        },
+                        as: :json
+
+                    expect(response).to have_http_status(:ok)
+
+                    expect(primary_image.reload.is_primary).to be false
+                    expect(secondary_image.reload.is_primary).to be true
+
+                    expect(
+                        hotel.hotel_images.where(is_primary: true).count
+                    ).to eq(1)
+
+                    expect(primary_image.image.blob.id).to eq(
+                        primary_blob_id
+                    )
+                    expect(secondary_image.image.blob.id).to eq(
+                        secondary_blob_id
+                    )
+                end
+
+                it "トップ画像を複数設定することはできない" do
+                    patch "/api/v1/admin/hotels/#{hotel.id}",
+                        params: {
+                            hotel: {
+                                existing_hotel_images: {
+                                    "0" => {
+                                        id: secondary_image.id,
+                                        is_primary: true
+                                    }
+                                }
+                            }
+                        },
+                        as: :json
+
+                    expect(response).to have_http_status(
+                        :unprocessable_content
+                    )
+
+                    expect(primary_image.reload.is_primary).to be true
+                    expect(secondary_image.reload.is_primary).to be false
+
+                    expect(
+                        hotel.hotel_images.where(is_primary: true).count
+                    ).to eq(1)
+                end
+
+                it "体験カテゴリを削除しても関連画像は保持する" do
+                    original_blob_id = secondary_image.image.blob.id
+
+                    expect do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    hotel_experiences: ""
+                                }
+                            },
+                            as: :json
+                    end.not_to change(HotelImage, :count)
+
+                    expect(response).to have_http_status(:ok)
+
+                    expect(hotel.reload.hotel_experiences).to be_empty
+
+                    secondary_image.reload
+
+                    expect(secondary_image.experience_id).to be_nil
+                    expect(secondary_image.caption).to eq("ドッグラン")
+                    expect(secondary_image.sort_order).to eq(2)
+                    expect(secondary_image.is_primary).to be false
+                    expect(secondary_image.image.blob.id).to eq(
+                        original_blob_id
+                    )
+
+                    expect(primary_image.reload.is_primary).to be true
+                end
+
+                it "公開条件を満たす非公開の宿を公開できる" do
+                    golden_retriever
+
+                    expect(hotel.published).to be false
+
+                    patch "/api/v1/admin/hotels/#{hotel.id}",
+                        params: {
+                            hotel: {
+                                published: true
+                            }
+                        },
+                        as: :json
+
+                    expect(response).to have_http_status(:ok)
+
+                    expect(hotel.reload.published).to be true
+                    expect(hotel.hotel_images.count).to eq(2)
+
+                    json = JSON.parse(response.body)
+
+                    expect(json["hotel"]["published"]).to be true
+                end
+
+                context "画像が10枚登録されている場合" do
+                    before do
+                        8.times do |index|
+                            create_hotel_image(
+                                hotel,
+                                caption: "追加画像#{index + 1}",
+                                sort_order: index + 3,
+                                is_primary: false
+                            )
+                        end
+                    end
+
+                    it "既存画像と新規画像の合計が10枚を超える場合は更新できない" do
+                      expect(hotel.hotel_images.count).to eq(10)
+
+                      image = fixture_file_upload(
+                          "valid.jpg",
+                          "image/jpeg"
+                      )
+
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      hotel_images: {
+                                          "0" => {
+                                              image: image,
+                                              caption: "11枚目の画像",
+                                              sort_order: 11,
+                                              is_primary: false
+                                          }
+                                      }
+                                  }
+                              }
+                      end.not_to change(HotelImage, :count)
+
+                      expect(response).to have_http_status(
+                          :unprocessable_content
+                      )
+
+                      expect(hotel.reload.hotel_images.count).to eq(10)
+                  end
+
+                  it "10枚登録済みでも画像を削除して新しい画像を追加できる" do
+                      expect(hotel.hotel_images.count).to eq(10)
+
+                      image = fixture_file_upload(
+                          "valid.jpg",
+                          "image/jpeg"
+                      )
+
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      deleted_hotel_image_ids: [
+                                          secondary_image.id
+                                      ],
+                                      hotel_images: {
+                                          "0" => {
+                                              image: image,
+                                              caption: "入れ替え後の画像",
+                                              sort_order: 2,
+                                              is_primary: false
+                                          }
+                                      }
+                                  }
+                              }
+                      end.not_to change(HotelImage, :count)
+
+                      expect(response).to have_http_status(:ok)
+
+                      expect(hotel.reload.hotel_images.count).to eq(10)
+
+                      expect(
+                          HotelImage.exists?(secondary_image.id)
+                      ).to be false
+
+                      new_image = hotel.hotel_images.find_by!(
+                          caption: "入れ替え後の画像"
+                      )
+
+                      expect(new_image.image).to be_attached
+                      expect(primary_image.reload.is_primary).to be true
+                  end
+                end
+                context "他の宿の画像が登録されている場合" do
+                    let!(:other_hotel) do
+                        Hotel.create!(
+                            name: "別のホテル",
+                            prefecture: prefecture,
+                            address: "東京都渋谷区"
+                        )
+                    end
+
+                    let!(:other_image) do
+                        create_hotel_image(
+                            other_hotel,
+                            caption: "別の宿の外観",
+                            sort_order: 1,
+                            is_primary: true
+                        )
+                    end
+
+                    it "他の宿に登録されている画像は更新できない" do
+                      patch "/api/v1/admin/hotels/#{hotel.id}",
+                          params: {
+                              hotel: {
+                                  existing_hotel_images: {
+                                      "0" => {
+                                          id: other_image.id,
+                                          caption: "不正な変更"
+                                      }
+                                  }
+                              }
+                          },
+                          as: :json
+
+                      expect(response).to have_http_status(:bad_request)
+
+                      expect(other_image.reload.caption).to eq(
+                          "別の宿の外観"
+                      )
+                      expect(other_image.is_primary).to be true
+                      expect(hotel.reload.hotel_images.count).to eq(2)
+                  end
+
+                  it "他の宿に登録されている画像は削除できない" do
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      deleted_hotel_image_ids: [
+                                          other_image.id
+                                      ]
+                                  }
+                              },
+                              as: :json
+                      end.not_to change(HotelImage, :count)
+
+                      expect(response).to have_http_status(:bad_request)
+
+                      expect(other_image.reload.image).to be_attached
+                      expect(hotel.reload.hotel_images.count).to eq(2)
+                  end
+                end
+
+                context "宿が公開されている場合" do
+                    before do
+                        golden_retriever
+                        hotel.update!(published: true)
+                    end
+
+                    it "公開状態を保持したまま宿情報を更新できる" do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    name: "更新後のホテル"
+                                }
+                            },
+                            as: :json
+
+                        expect(response).to have_http_status(:ok)
+
+                        hotel.reload
+
+                        expect(hotel.name).to eq("更新後のホテル")
+                        expect(hotel.published).to be true
+
+                        expect(hotel.hotel_images.count).to eq(2)
+                    end
+
+                    it "公開済みの宿を非公開に変更できる" do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    published: false
+                                }
+                            },
+                            as: :json
+
+                        expect(response).to have_http_status(:ok)
+
+                        expect(hotel.reload.published).to be false
+                        expect(hotel.hotel_images.count).to eq(2)
+                    end
+
+                    it "公開済みの宿の画像をすべて削除すると更新を取り消す" do
+                      original_name = hotel.name
+                      primary_blob = primary_image.image.blob
+                      secondary_blob = secondary_image.image.blob
+
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      name: "変更後のホテル",
+                                      deleted_hotel_image_ids: [
+                                          primary_image.id,
+                                          secondary_image.id
+                                      ]
+                                  }
+                              },
+                              as: :json
+                      end.not_to change(HotelImage, :count)
+
+                      expect(response).to have_http_status(
+                          :unprocessable_content
+                      )
+
+                      hotel.reload
+
+                      expect(hotel.name).to eq(original_name)
+                      expect(hotel.published).to be true
+                      expect(hotel.hotel_images.count).to eq(2)
+
+                      expect(primary_image.reload.image.blob.id).to eq(
+                          primary_blob.id
+                      )
+                      expect(secondary_image.reload.image.blob.id).to eq(
+                          secondary_blob.id
+                      )
+
+                      expect(
+                          primary_blob.service.exist?(primary_blob.key)
+                      ).to be true
+
+                      expect(
+                          secondary_blob.service.exist?(secondary_blob.key)
+                      ).to be true
+                  end
+
+                  it "犬の受け入れ条件を満たさない場合は更新を取り消す" do
+                      original_name = hotel.name
+                      original_blob_id = primary_image.image.blob.id
+
+                      image = fixture_file_upload(
+                          "valid.jpg",
+                          "image/jpeg"
+                      )
+
+                      expect do
+                          patch "/api/v1/admin/hotels/#{hotel.id}",
+                              params: {
+                                  hotel: {
+                                      name: "変更後のホテル",
+                                      accepts_small_dogs: false,
+                                      accepts_medium_dogs: false,
+                                      accepts_large_dogs: false,
+                                      accepts_giant_dogs: false,
+                                      hotel_dog_acceptances: "",
+                                      hotel_images: {
+                                          "0" => {
+                                              image: image,
+                                              caption: "追加予定の画像",
+                                              sort_order: 3,
+                                              is_primary: false
+                                          }
+                                      }
+                                  }
+                              }
+                      end.not_to change(ActiveStorage::Blob, :count)
+
+                      expect(response).to have_http_status(
+                          :unprocessable_content
+                      )
+
+                      hotel.reload
+
+                      expect(hotel.name).to eq(original_name)
+                      expect(hotel.published).to be true
+                      expect(hotel.accepts_large_dogs).to be true
+                      expect(hotel.hotel_images.count).to eq(2)
+
+                      expect(primary_image.reload.image.blob.id).to eq(
+                          original_blob_id
+                      )
+
+                      expect(
+                          hotel.hotel_images.exists?(
+                              caption: "追加予定の画像"
+                          )
+                      ).to be false
+                  end
+
+                  it "更新失敗時に新しくアップロードした画像ファイルを削除する" do
+                    uploaded_keys = []
+                    service = ActiveStorage::Blob.service
+
+                    allow(service).to receive(:upload).and_wrap_original do |method, key, *args, **kwargs|
+                        uploaded_keys << key
+                        method.call(key, *args, **kwargs)
+                    end
+
+                    image = fixture_file_upload(
+                        "valid.jpg",
+                        "image/jpeg"
+                    )
+
+                    expect do
+                        patch "/api/v1/admin/hotels/#{hotel.id}",
+                            params: {
+                                hotel: {
+                                    accepts_small_dogs: false,
+                                    accepts_medium_dogs: false,
+                                    accepts_large_dogs: false,
+                                    accepts_giant_dogs: false,
+                                    hotel_dog_acceptances: "",
+                                    hotel_images: {
+                                        "0" => {
+                                            image: image,
+                                            caption: "追加予定の画像",
+                                            sort_order: 3,
+                                            is_primary: false
+                                        }
+                                    }
+                                }
+                            }
+                    end.not_to change(ActiveStorage::Blob, :count)
+
+                    expect(response).to have_http_status(
+                        :unprocessable_content
+                    )
+
+                    expect(uploaded_keys.size).to eq(1)
+
+                    uploaded_keys.each do |key|
+                        expect(service.exist?(key)).to be false
+                    end
+
+                    expect(hotel.reload.hotel_images.count).to eq(2)
+                    expect(hotel.published).to be true
+                end
+              end
+            end
+          end
+
+          context "ログインしていない場合" do
+            it "宿を更新できない" do
+                original_name = hotel.name
+
+                patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                        hotel: {
+                            name: "不正な変更"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:unauthorized)
+                expect(hotel.reload.name).to eq(original_name)
+            end
+         end
+
+         context "一般会員としてログインしている場合" do
+            before do
+                post "/api/v1/login",
+                    params: {
+                        email: member.email,
+                        password: password
+                    },
+                    as: :json
+            end
+
+            it "宿を更新できない" do
+                original_name = hotel.name
+
+                patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                        hotel: {
+                            name: "不正な変更"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:forbidden)
+                expect(hotel.reload.name).to eq(original_name)
+            end
+        end
+
+        context "宿運営者としてログインしている場合" do
+            before do
+                post "/api/v1/login",
+                    params: {
+                        email: operator.email,
+                        password: password
+                    },
+                    as: :json
+            end
+
+            it "宿を更新できない" do
+                original_name = hotel.name
+
+                patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                        hotel: {
+                            name: "不正な変更"
+                        }
+                    },
+                    as: :json
+
+                expect(response).to have_http_status(:forbidden)
+                expect(hotel.reload.name).to eq(original_name)
+            end
+        end
+  end
+
+    describe "DELETE /api/v1/admin/hotels/:id" do
+      include ActiveJob::TestHelper
+
+      let!(:hotel) do
+          Hotel.create!(
+              name: "森のホテル",
+              prefecture: prefecture,
+              address: "東京都新宿区",
+              accepts_large_dogs: true
+          )
+      end
+
+      context "管理者としてログインしている場合" do
+          before do
+              post "/api/v1/login",
+                  params: {
+                      email: admin.email,
+                      password: password
+                  },
+                  as: :json
+          end
+
+          it "削除した宿の画像ファイルが削除される" do
+              hotel_image = hotel.hotel_images.build(
+                  caption: "宿の外観",
+                  sort_order: 1,
+                  is_primary: true
+              )
+
+              File.open(
+                  Rails.root.join("spec/fixtures/files/valid.jpg")
+              ) do |file|
+                  hotel_image.image.attach(
+                      io: file,
+                      filename: "valid.jpg",
+                      content_type: "image/jpeg"
+                  )
+                  hotel_image.save!
+              end
+
+              attachment_id = hotel_image.image.attachment.id
+              blob = hotel_image.image.blob
+              blob_id = blob.id
+              key = blob.key
+              service = blob.service
+
+              expect(service.exist?(key)).to be true
+
+              perform_enqueued_jobs(only: ActiveStorage::PurgeJob) do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end
+
+              expect(response).to have_http_status(:ok)
+
+              expect(
+                  ActiveStorage::Attachment.exists?(attachment_id)
+              ).to be false
+
+              expect(
+                  ActiveStorage::Blob.exists?(blob_id)
+              ).to be false
+
+              expect(service.exist?(key)).to be false
+          end
+
+          it "他の宿や共通マスターデータに影響しない" do
+              hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true
+              )
+
+              other_hotel = Hotel.create!(
+                  name: "別のホテル",
+                  prefecture: prefecture,
+                  address: "東京都渋谷区",
+                  accepts_large_dogs: true
+              )
+
+              other_experience = other_hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "ドッグランを利用できます"
+              )
+
+              other_acceptance = other_hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true
+              )
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.to change(Hotel, :count).by(-1)
+
+              expect(response).to have_http_status(:ok)
+
+              expect(Hotel.exists?(hotel.id)).to be false
+              expect(Hotel.exists?(other_hotel.id)).to be true
+
+              expect(
+                  HotelExperience.exists?(other_experience.id)
+              ).to be true
+
+              expect(
+                  HotelDogAcceptance.exists?(other_acceptance.id)
+              ).to be true
+
+              expect(Prefecture.exists?(prefecture.id)).to be true
+              expect(Experience.exists?(dog_run.id)).to be true
+              expect(DogBreed.exists?(golden_retriever.id)).to be true
+              expect(User.exists?(admin.id)).to be true
+          end
+
+          it "削除に失敗した場合は変更を取り消す" do
+              hotel_experience = hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              allow(Hotel).to receive(:find)
+                  .with(hotel.id.to_s)
+                  .and_return(hotel)
+
+              allow(hotel).to receive(:destroy!) do
+                  hotel.hotel_experiences.destroy_all
+                  raise ActiveRecord::RecordNotDestroyed.new(
+                      "削除に失敗しました",
+                      hotel
+                  )
+              end
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.not_to change(Hotel, :count)
+
+              expect(response).to have_http_status(:unprocessable_content)
+
+              expect(Hotel.exists?(hotel.id)).to be true
+
+              expect(
+                  HotelExperience.exists?(hotel_experience.id)
+              ).to be true
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq("宿情報の削除に失敗しました")
+          end
+
+          it "存在しない宿は削除できない" do
+              expect do
+                  delete "/api/v1/admin/hotels/0",
+                      as: :json
+              end.not_to change(Hotel, :count)
+
+              expect(response).to have_http_status(:not_found)
+
+              json = JSON.parse(response.body)
+
+              expect(json["error"]).to eq("宿が見つかりませんでした")
+          end
+
+          it "宿と関連データを削除できる" do
+              hotel_experience = hotel.hotel_experiences.create!(
+                  experience: dog_run,
+                  description: "広いドッグランがあります"
+              )
+
+              hotel_dog_acceptance = hotel.hotel_dog_acceptances.create!(
+                  dog_breed: golden_retriever,
+                  accepted: true,
+                  max_dogs: 2
+              )
+
+              hotel_faq = hotel.hotel_faqs.create!(
+                  question: "犬用の食事はありますか？",
+                  answer: "あります",
+                  sort_order: 1
+              )
+
+              hotel_image = hotel.hotel_images.build(
+                  caption: "宿の外観",
+                  sort_order: 1,
+                  is_primary: true
+              )
+
+              File.open(
+                  Rails.root.join("spec/fixtures/files/valid.jpg")
+              ) do |file|
+                  hotel_image.image.attach(
+                      io: file,
+                      filename: "valid.jpg",
+                      content_type: "image/jpeg"
+                  )
+                  hotel_image.save!
+              end
+
+              expect do
+                  delete "/api/v1/admin/hotels/#{hotel.id}",
+                      as: :json
+              end.to change(Hotel, :count).by(-1)
+
+              expect(response).to have_http_status(:ok)
+
+              expect(Hotel.exists?(hotel.id)).to be false
+
+              expect(
+                  HotelExperience.exists?(hotel_experience.id)
+              ).to be false
+
+              expect(
+                  HotelDogAcceptance.exists?(hotel_dog_acceptance.id)
+              ).to be false
+
+              expect(
+                  HotelFaq.exists?(hotel_faq.id)
+              ).to be false
+
+              expect(
+                  HotelImage.exists?(hotel_image.id)
+              ).to be false
+
+              json = JSON.parse(response.body)
+
+              expect(json["message"]).to eq("宿情報を削除しました")
+          end
+      end
+
+      context "ログインしていない場合" do
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:unauthorized)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+      end
+
+      context "一般会員としてログインしている場合" do
+        before do
+            post "/api/v1/login",
+                params: {
+                    email: member.email,
+                    password: password
+                },
+                as: :json
+        end
+
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:forbidden)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+    end
+
+    context "宿運営者としてログインしている場合" do
+        before do
+            post "/api/v1/login",
+                params: {
+                    email: operator.email,
+                    password: password
+                },
+                as: :json
+        end
+
+        it "宿を削除できない" do
+            expect do
+                delete "/api/v1/admin/hotels/#{hotel.id}",
+                    as: :json
+            end.not_to change(Hotel, :count)
+
+            expect(response).to have_http_status(:forbidden)
+
+            expect(Hotel.exists?(hotel.id)).to be true
+        end
+    end
+  end
+
   describe "POST /api/v1/admin/hotels" do
     context "管理者としてログインしている場合" do
       before do
