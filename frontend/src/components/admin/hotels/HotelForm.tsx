@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import type { FormEvent } from 'react'
-import type { HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData, HotelFaqFormData,} from '../../../types/hotel'
+import type { HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData, HotelFaqFormData, HotelEditFormData, HotelFormMode, } from '../../../types/hotel'
 import type { HotelMasterData } from '../../../types/master'
 import BasicInfoSection from './BasicInfoSection'
 import ExperienceSection from './ExperienceSection'
@@ -14,7 +14,7 @@ import FaqSection from './FaqSection'
 import HotelImageSection from './HotelImageSection'
 import PublishSection from './PublishSection'
 import HotelFormActions from './HotelFormActions'
-import { createHotel, HotelApiError } from '../../../api/hotels'
+import { createHotel, updateHotel, HotelApiError } from '../../../api/hotels'
 import { validateHotelForm } from '../../../utils/hotelValidation'
 import { convertHotelApiErrors, mergeHotelFormErrors, clearHotelFormErrors, remapHotelArrayErrors, } from'../../../utils/hotelErrors'
 import { getHotelErrorTargetId } from '../../../utils/hotelErrorTargets'
@@ -25,11 +25,21 @@ import type{
 
 type HotelFormProps = {
     masterData: HotelMasterData
-    initialValues?: HotelFormData
-}
+} & (
+    | {
+        mode: Extract<HotelFormMode, 'create'>
+        initialValues?: never
+        hotelId?: never
+    }
+    | {
+        mode: Extract<HotelFormMode, 'edit'>
+        initialValues: HotelEditFormData
+        hotelId: number
+    }
+)
 
 // フォームの初期値
-function createInitialFormData(): HotelFormData {
+function createInitialFormData(): HotelEditFormData {
     return {
         name: '',
         prefecture_id: '',
@@ -68,19 +78,33 @@ function createInitialFormData(): HotelFormData {
         hotel_dog_acceptances: [],
         hotel_faqs: [],
         hotel_images: [],
+        existing_hotel_images: [],
+        deleted_hotel_image_ids: [],
     }
 }
 
 function HotelForm({
     masterData,
     initialValues,
+    mode,
+    hotelId,
 }: HotelFormProps) {
     const [formData, setFormData] =
-        useState<HotelFormData>(
+        useState<HotelEditFormData>(
             () => initialValues ?? createInitialFormData(),
         )
 
     const navigate = useNavigate()
+
+    const actionLabel = mode === 'edit' ? '更新' : '登録'
+
+    const returnPath = mode === 'edit'
+        ? `/admin/hotels/${hotelId}`
+        : '/admin/dashboard'
+
+    const returnLabel = mode === 'edit'
+        ? '宿詳細画面へ戻る'
+        : 'ダッシュボードへ戻る'
 
     const [isImageValidating, setIsImageValidating] =
         useState(false)
@@ -94,7 +118,7 @@ function HotelForm({
     const [serverErrors, setServerErrors] =
         useState<HotelFormErrors>({})
 
-    const [createdHotel, setCreatedHotel] =
+    const [savedHotel, setSavedHotel] =
         useState<HotelCreateResponse | null>(null)
 
     const submittingRef = useRef(false)
@@ -206,7 +230,7 @@ function HotelForm({
             ),
         )
 
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
 
             hotel_experiences: experiences,
@@ -345,7 +369,7 @@ function HotelForm({
     function updateFaqs(
         faqs: HotelFaqFormData[],
     ) {
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
             hotel_faqs: faqs,
         }
@@ -459,7 +483,7 @@ function HotelForm({
     function updateDogAcceptances(
         acceptances: HotelDogAcceptanceFormData[],
     ) {
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
             hotel_dog_acceptances: acceptances,
         }
@@ -632,7 +656,7 @@ function HotelForm({
             ),
         )
 
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
 
             // 選択済みカテゴリーとの関連付けのみ維持
@@ -819,19 +843,22 @@ function HotelForm({
     function handleCancel() {
         if (submittingRef.current) return
 
-        if (createdHotel !== null) {
-            navigate('/admin/dashboard')
+        // 登録・更新完了後は確認なしで戻る
+        if (savedHotel !== null) {
+            navigate(returnPath)
             return
         }
 
+        const cancelLabel = mode === 'edit' ? '編集' : '登録'
+
         const confirmed = window.confirm(
-            '登録キャンセルしますか？\n' +
+            `${cancelLabel}をキャンセルしますか？\n` +
             '入力した内容は保存されません。',
         )
 
-        if (!confirmed) return
-
-        navigate('/admin/dashboard')
+        if (confirmed) {
+            navigate(returnPath)
+        }
     }
 
     // 宿登録処理
@@ -844,7 +871,7 @@ function HotelForm({
         if (
             submittingRef.current ||
             isImageValidating ||
-            createdHotel !== null
+            savedHotel !== null
         ) {
             return
         }
@@ -872,9 +899,11 @@ function HotelForm({
         setIsSubmitting(true)
 
         try {
-            const response = await createHotel(formData)
+            const response = mode === 'edit'
+                 ? await updateHotel(hotelId, formData)
+                 : await createHotel(formData)
 
-            setCreatedHotel(response)
+            setSavedHotel(response)
         } catch (error) {
             if (error instanceof HotelApiError) {
                 setErrorMessage(error.message)
@@ -886,7 +915,7 @@ function HotelForm({
                 setErrorMessage(error.message)
             } else {
                 setErrorMessage(
-                    '宿の登録に失敗しました',
+                        `宿の${actionLabel}に失敗しました`,
                 )
             }
 
@@ -907,7 +936,7 @@ function HotelForm({
             ),
         )
 
-    if (createdHotel !== null) {
+    if (savedHotel !== null) {
             return (
                 <section
                     className="rounded-xl border border-green-200
@@ -917,11 +946,11 @@ function HotelForm({
                         role="status"
                         className="mb-4 text-center text-2xl
                                 font-bold text-green-800">
-                        {createdHotel.message}
+                        {savedHotel.message}
                     </h2>
 
                     <p className="mb-6 text-center text-gray-600">
-                        宿泊施設の登録が完了しました。
+                        宿泊施設の{actionLabel}が完了しました。
                     </p>
 
                     <dl className="space-y-4 rounded-lg
@@ -932,7 +961,7 @@ function HotelForm({
                                 宿ID
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.id}
+                                {savedHotel.hotel.id}
                             </dd>
                         </div>
 
@@ -941,7 +970,7 @@ function HotelForm({
                                 宿名
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.name}
+                                {savedHotel.hotel.name}
                             </dd>
                         </div>
 
@@ -950,7 +979,7 @@ function HotelForm({
                                 公開状態
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.published
+                                {savedHotel.hotel.published
                                     ? '公開'
                                     : '非公開'}
                             </dd>
@@ -965,7 +994,7 @@ function HotelForm({
                             className="rounded-lg bg-green-700
                                     px-8 py-3 font-medium
                                     text-white hover:bg-green-800">
-                            ダッシュボードへ戻る
+                            {returnLabel}
                         </button>
                     </div>
 
@@ -989,7 +1018,7 @@ function HotelForm({
                     <h2 className="text-lg font-semibold text-red-800">
                         {hasDisplayErrors
                             ? '入力内容を確認してください'
-                            : '宿の登録に失敗しました'}
+                            :  `宿の${actionLabel}に失敗しました` }
                     </h2>
 
                     {/* API全体・通信などのエラー */}
@@ -1003,7 +1032,7 @@ function HotelForm({
                     {hasDisplayErrors && (
                         <>
                             <p className="mt-2 text-sm text-red-700">
-                                以下の項目を確認してから登録してください。
+                                以下の項目を確認してから{actionLabel}してください。
                             </p>
                             <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
                                 {Object.entries(displayErrors).map(
@@ -1118,6 +1147,7 @@ function HotelForm({
             </fieldset>
 
             <HotelFormActions
+                mode={mode}
                 published={formData.published}
                 isImageValidating={isImageValidating}
                 isSubmitting={isSubmitting}

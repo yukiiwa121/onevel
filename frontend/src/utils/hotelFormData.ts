@@ -1,4 +1,4 @@
-import type { HotelFormData, HotelEditFormData, } from '../types/hotel'
+import type { HotelFormData, HotelEditFormData, HotelDetail, } from '../types/hotel'
 
 export function buildHotelFormData(
     data: HotelFormData,
@@ -281,4 +281,103 @@ export function buildHotelEditFormData(
     })
 
     return formData
+}
+
+// 宿詳細情報を編集フォームの初期値に変換
+export function convertHotelDetailToFormData(
+    hotel: HotelDetail,
+): HotelEditFormData {
+    return {
+        // 基本情報
+        name: hotel.name,
+        prefecture_id: String(hotel.prefecture_id),
+        address: hotel.address,
+        description: hotel.description ?? '',
+        phone: hotel.phone ?? '',
+        latitude: hotel.latitude ?? '',
+        longitude: hotel.longitude ?? '',
+
+        // 客室と料金
+        price_summary: hotel.price_summary ?? '',
+        dog_additional_fee: hotel.dog_additional_fee ?? '',
+        check_in: hotel.check_in ?? '',
+        check_out: hotel.check_out ?? '',
+
+        // 愛犬の宿泊条件
+        dog_stay_conditions: hotel.dog_stay_conditions ?? '',
+
+        // サイズ別受け入れ条件
+        accepts_small_dogs: hotel.accepts_small_dogs,
+        accepts_medium_dogs: hotel.accepts_medium_dogs,
+        accepts_large_dogs: hotel.accepts_large_dogs,
+        accepts_giant_dogs: hotel.accepts_giant_dogs,
+
+        // 人用設備・基本情報
+        facilities: hotel.facilities ?? '',
+        amenities: hotel.amenities ?? '',
+        parking_info: hotel.parking_info ?? '',
+        access_info: hotel.access_info ?? '',
+
+        // 愛犬用設備・アメニティ
+        dog_facilities: hotel.dog_facilities ?? '',
+        dog_amenities: hotel.dog_amenities ?? '',
+
+        // 外部リンク
+        reservation_url: hotel.reservation_url ?? '',
+        website_url: hotel.website_url ?? '',
+
+        // 公開設定
+        published: hotel.published,
+
+        // 体験カテゴリー
+        hotel_experiences: hotel.hotel_experiences.map(
+            (experience) => ({
+                experience_id: String(experience.experience_id),
+                description: experience.description,
+            }),
+        ),
+
+        // 犬種別受け入れ条件
+        hotel_dog_acceptances: hotel.hotel_dog_acceptances.map(
+            (acceptance) => ({
+                dog_breed_id: String(acceptance.dog_breed_id),
+                accepted: acceptance.accepted,
+                max_dogs: acceptance.max_dogs === null
+                    ? ''
+                    : String(acceptance.max_dogs),
+                weight_limit: acceptance.weight_limit ?? '',
+                notes: acceptance.notes ?? '',
+            }),
+        ),
+
+        // FAQ
+        hotel_faqs: hotel.hotel_faqs.map(
+            (faq) => ({
+                client_id: `existing-${faq.id}`,
+                question: faq.question,
+                answer: faq.answer,
+                sort_order: faq.sort_order,
+            }),
+        ),
+
+        // 新規追加画像
+        hotel_images: [],
+
+        // 登録済み画像
+        existing_hotel_images: hotel.hotel_images.map(
+            (image) => ({
+                id: image.id,
+                image_url: image.image_url,
+                experience_id: image.experience_id === null
+                    ? ''
+                    : String(image.experience_id),
+                caption: image.caption ?? '',
+                sort_order: image.sort_order,
+                is_primary: image.is_primary,
+            }),
+        ),
+
+        // 削除対象画像ID
+        deleted_hotel_image_ids: [],
+    }
 }

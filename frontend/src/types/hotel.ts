@@ -1,3 +1,5 @@
+export type HotelFormMode = 'create' | 'edit'
+
 // 体験カテゴリーの登録情報
 export type HotelExperienceFormData = {
     experience_id: string

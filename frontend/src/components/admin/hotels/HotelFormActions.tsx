@@ -1,4 +1,7 @@
+import type { HotelFormMode } from '../../../types/hotel'
+
 type HotelFormActionsProps = {
+    mode: HotelFormMode
     published: boolean
     isImageValidating: boolean
     isSubmitting: boolean
@@ -6,6 +9,7 @@ type HotelFormActionsProps = {
 }
 
 function HotelFormActions({
+    mode,
     published,
     isImageValidating,
     isSubmitting,
@@ -15,13 +19,15 @@ function HotelFormActions({
     const isSubmitDisabled =
         isImageValidating || isSubmitting
 
+    const actionLabel = mode === 'edit' ? '更新' : '登録'
+
     const submitLabel = isSubmitting
-        ? '登録処理中...'
+        ? `${actionLabel}処理中...`
         : isImageValidating
             ? '画像確認中...'
             : published
-                ? '公開して登録する'
-                : '非公開で登録する'
+                ? `公開して${actionLabel}する`
+                : `非公開で${actionLabel}する`
 
     return (
         <section className="rounded-xl bg-white
@@ -29,7 +35,7 @@ function HotelFormActions({
 
             <p className="mb-4 text-center
                           text-sm text-gray-600">
-                入力内容を確認してから登録してください。
+                入力内容を確認してから{actionLabel}してください。
             </p>
 
             <div className="flex flex-col-reverse
