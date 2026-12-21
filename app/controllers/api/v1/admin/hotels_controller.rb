@@ -60,6 +60,23 @@ module Api
                     }, status: :ok
                 end
 
+                def show
+                    hotel = Hotel.includes(
+                        :hotel_experiences,
+                        :hotel_dog_acceptances,
+                        :hotel_faqs,
+                        hotel_images: { image_attachment: :blob }
+                    ).find(params[:id])
+
+                    render json: {
+                        hotel: hotel_detail_json(hotel)
+                    }, status: :ok
+                 rescue ActiveRecord::RecordNotFound
+                    render json: {
+                        error: "宿が見つかりませんでした"
+                    }, status: :not_found
+                end
+
                 def create
                     uploaded_blobs =[]
                     registration_completed = false
@@ -158,6 +175,73 @@ module Api
                         end
 
                 private
+
+                def hotel_detail_json(hotel)
+                    hotel.as_json(
+                        only: %i[
+                            id
+                            name
+                            prefecture_id
+                            address
+                            description
+                            phone
+                            latitude
+                            longitude
+                            price_summary
+                            dog_additional_fee
+                            check_in
+                            check_out
+                            dog_stay_conditions
+                            accepts_small_dogs
+                            accepts_medium_dogs
+                            accepts_large_dogs
+                            accepts_giant_dogs
+                            facilities
+                            amenities
+                            parking_info
+                            access_info
+                            dog_facilities
+                            dog_amenities
+                            reservation_url
+                            website_url
+                            published
+                        ]
+                    ).merge(
+                        hotel_experiences: hotel.hotel_experiences.as_json(
+                            only: %i[id experience_id description]
+                        ),
+                        hotel_dog_acceptances: hotel.hotel_dog_acceptances.as_json(
+                            only: %i[
+                                id
+                                dog_breed_id
+                                accepted
+                                max_dogs
+                                weight_limit
+                                notes
+                            ]
+                        ),
+                        hotel_faqs: hotel.hotel_faqs.sort_by { |faq|
+                            [ faq.sort_order, faq.id ]
+                        }.as_json(
+                            only: %i[id question answer sort_order]
+                        ),
+                        hotel_images: hotel.hotel_images.sort_by { |hotel_image|
+                            [ hotel_image.sort_order, hotel_image.id ]
+                        }.map do |hotel_image|
+                            {
+                                id: hotel_image.id,
+                                image_url: rails_blob_path(
+                                    hotel_image.image,
+                                    only_path: true
+                                ),
+                                experience_id: hotel_image.experience_id,
+                                caption: hotel_image.caption,
+                                sort_order: hotel_image.sort_order,
+                                is_primary: hotel_image.is_primary
+                            }
+                        end
+                    )
+                end
 
                 def validate_id_param!(payload, attribute, prefix, allow_blank: false)
                     value = payload[attribute]

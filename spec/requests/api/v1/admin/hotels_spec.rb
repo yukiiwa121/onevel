@@ -85,7 +85,7 @@ RSpec.describe "Admin Hotels API", type: :request do
     }
   end
 
-    describe "GET /api/v1/admin/hotels" do
+  describe "GET /api/v1/admin/hotels" do
     context "管理者としてログインしている場合" do
       before do
         post "/api/v1/login",
@@ -327,6 +327,267 @@ RSpec.describe "Admin Hotels API", type: :request do
 
       it "宿一覧を取得できない" do
         get "/api/v1/admin/hotels"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+  end
+
+  describe "GET /api/v1/admin/hotels/:id" do
+    let!(:hotel) do
+      Hotel.create!(
+        name: "森のホテル",
+        prefecture: prefecture,
+        address: "東京都新宿区",
+        description: "愛犬と自然を楽しめる宿",
+        accepts_large_dogs: true
+      )
+    end
+
+    context "管理者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      def create_hotel_image(hotel, **attributes)
+        hotel_image = hotel.hotel_images.build(attributes)
+
+        File.open(
+          Rails.root.join("spec/fixtures/files/valid.jpg")
+        ) do |file|
+          hotel_image.image.attach(
+            io: file,
+            filename: "valid.jpg",
+            content_type: "image/jpeg"
+          )
+          hotel_image.save!
+        end
+
+        hotel_image
+      end
+
+      it "公開済みの宿の基本情報と関連データを取得できる" do
+        hotel_experience = hotel.hotel_experiences.create!(
+          experience: dog_run,
+          description: "広いドッグランがある"
+        )
+
+        dog_acceptance = hotel.hotel_dog_acceptances.create!(
+          dog_breed: golden_retriever,
+          accepted: true,
+          max_dogs: 2
+        )
+
+        faq = hotel.hotel_faqs.create!(
+          question: "大型犬も宿泊できますか？",
+          answer: "宿泊できます",
+          sort_order: 1
+        )
+
+        create_hotel_image(hotel)
+        hotel.update!(published: true)
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json).to include(
+          "id" => hotel.id,
+          "name" => hotel.name,
+          "prefecture_id" => prefecture.id,
+          "address" => hotel.address,
+          "description" => hotel.description,
+          "accepts_large_dogs" => true,
+          "published" => true
+        )
+
+        expect(json["hotel_experiences"]).to contain_exactly(
+          a_hash_including(
+            "id" => hotel_experience.id,
+            "experience_id" => dog_run.id,
+            "description" => hotel_experience.description
+          )
+        )
+
+        expect(json["hotel_dog_acceptances"]).to contain_exactly(
+          a_hash_including(
+            "id" => dog_acceptance.id,
+            "dog_breed_id" => golden_retriever.id,
+            "accepted" => true,
+            "max_dogs" => 2
+          )
+        )
+
+        expect(json["hotel_faqs"]).to contain_exactly(
+          a_hash_including(
+            "id" => faq.id,
+            "question" => faq.question,
+            "answer" => faq.answer,
+            "sort_order" => 1
+          )
+        )
+      end
+
+      it "非公開の宿を取得できる" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["id"]).to eq(hotel.id)
+        expect(json["published"]).to be(false)
+      end
+
+      it "宿画像のURL・トップ画像設定・体験カテゴリを取得できる" do
+        hotel.hotel_experiences.create!(
+          experience: dog_run,
+          description: "ドッグランがある"
+        )
+
+        hotel_image = create_hotel_image(
+          hotel,
+          experience: dog_run,
+          caption: "ドッグランの写真",
+          sort_order: 1,
+          is_primary: true
+        )
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_images"]).to contain_exactly(
+          a_hash_including(
+            "id" => hotel_image.id,
+            "experience_id" => dog_run.id,
+            "caption" => "ドッグランの写真",
+            "sort_order" => 1,
+            "is_primary" => true,
+            "image_url" => a_string_starting_with(
+              "/rails/active_storage/blobs/"
+            )
+          )
+        )
+      end
+
+      it "FAQと宿画像を指定された表示順で取得できる" do
+        second_faq = hotel.hotel_faqs.create!(
+          question: "質問2",
+          answer: "回答2",
+          sort_order: 2
+        )
+
+        first_faq = hotel.hotel_faqs.create!(
+          question: "質問1",
+          answer: "回答1",
+          sort_order: 1
+        )
+
+        second_image = create_hotel_image(
+          hotel,
+          sort_order: 2,
+          is_primary: true
+        )
+
+        first_image = create_hotel_image(
+          hotel,
+          sort_order: 1
+        )
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_faqs"].pluck("id")).to eq(
+          [ first_faq.id, second_faq.id ]
+        )
+
+        expect(json["hotel_images"].pluck("id")).to eq(
+          [ first_image.id, second_image.id ]
+        )
+      end
+
+      it "関連データが存在しない場合は空配列を返す" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        json = JSON.parse(response.body)["hotel"]
+
+        expect(json["hotel_experiences"]).to eq([])
+        expect(json["hotel_dog_acceptances"]).to eq([])
+        expect(json["hotel_faqs"]).to eq([])
+        expect(json["hotel_images"]).to eq([])
+      end
+
+      it "存在しない宿の場合は404を返す" do
+        get "/api/v1/admin/hotels/0"
+
+        expect(response).to have_http_status(:not_found)
+
+        json = JSON.parse(response.body)
+
+        expect(json["error"]).to eq(
+          "宿が見つかりませんでした"
+        )
+      end
+    end
+
+    context "ログインしていない場合" do
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context "一般会員としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: member.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    context "宿運営者としてログインしている場合" do
+      before do
+        post "/api/v1/login",
+            params: {
+              email: operator.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "宿の個別情報を取得できない" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
 
         expect(response).to have_http_status(:forbidden)
       end
