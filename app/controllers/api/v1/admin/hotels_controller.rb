@@ -987,7 +987,7 @@ module Api
 
                     final_count = current_ids.size -
                                 deleted_ids.size +
-                                new_images.size
+                                new_images.keys.size
 
                     if final_count > HotelImage::MAX_IMAGES
                         hotel_image = HotelImage.new
