@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import type { FormEvent } from 'react'
-import type { HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData, HotelFaqFormData, HotelEditFormData, HotelFormMode, } from '../../../types/hotel'
+import type {
+                HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData,
+                HotelFaqFormData, HotelEditFormData, HotelFormMode,
+                ExistingHotelImageFormData, HotelImageItem, } from '../../../types/hotel'
 import type { HotelMasterData } from '../../../types/master'
 import BasicInfoSection from './BasicInfoSection'
 import ExperienceSection from './ExperienceSection'
@@ -235,7 +238,7 @@ function HotelForm({
 
             hotel_experiences: experiences,
 
-            // 選択解除されたカテゴリーと宿画像の関連付けを解除
+            // 選択解除されたカテゴリーと新規画像の関連付けを解除
             hotel_images: formData.hotel_images.map(
                 (image) => ({
                     ...image,
@@ -246,8 +249,20 @@ function HotelForm({
                         : '',
                 }),
             ),
-        }
 
+            // 選択解除されたカテゴリーと登録済み画像の関連付けを解除
+            existing_hotel_images:
+                formData.existing_hotel_images.map(
+                    (image) => ({
+                        ...image,
+                        experience_id: selectedIds.has(
+                            image.experience_id,
+                        )
+                            ? image.experience_id
+                            : '',
+                    }),
+                ),
+        }
         setFormData(nextFormData)
 
         // フロントエンドのエラーを再検証
@@ -340,6 +355,15 @@ function HotelForm({
                 formData.hotel_images,
                 nextFormData.hotel_images,
                 (image) => image.client_id,
+            )
+
+            // 登録済み画像のカテゴリー関連エラーを更新
+            remainingErrors = remapHotelArrayErrors(
+                remainingErrors,
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
             )
 
             // カテゴリーの選択状態が変化したか確認
@@ -648,26 +672,68 @@ function HotelForm({
 
     // 宿画像の更新
     function updateImages(
-        images: HotelImageFormData[],
+        images: HotelImageItem[],
     ) {
         const selectedIds = new Set(
             formData.hotel_experiences.map(
                 (experience) => experience.experience_id,
             ),
         )
+        const newImages: HotelImageFormData[] = []
+
+        const existingImages: ExistingHotelImageFormData[] = []
+
+        // 統合された画像をAPI送信用の形式に振り分ける
+        images.forEach((image, index) => {
+            const commonAttributes = {
+                experience_id: selectedIds.has(image.experience_id)
+                    ? image.experience_id
+                    : '',
+                caption: image.caption,
+                sort_order: index + 1,
+                is_primary: image.is_primary,
+            }
+
+            if (image.kind === 'new') {
+                newImages.push({
+                    client_id: image.client_id,
+                    image: image.image,
+                    ...commonAttributes,
+                })
+            } else {
+                existingImages.push({
+                    id: image.id,
+                    image_url: image.image_url,
+                    ...commonAttributes,
+                })
+            }
+        })
+
+        // 削除された登録済み画像のIDを取得
+        const remainingExistingIds = new Set(
+            existingImages.map((image) => image.id),
+        )
+
+        const removedExistingIds =
+            formData.existing_hotel_images
+                .filter(
+                    (image) => !remainingExistingIds.has(image.id),
+                )
+                .map((image) => image.id)
+
+        // 削除予定の画像IDを保持
+        const deletedImageIds = [
+            ...new Set([
+                ...formData.deleted_hotel_image_ids,
+                ...removedExistingIds,
+            ]),
+        ]
 
         const nextFormData: HotelEditFormData = {
             ...formData,
-
-            // 選択済みカテゴリーとの関連付けのみ維持
-            hotel_images: images.map((image) => ({
-                ...image,
-                experience_id: selectedIds.has(
-                    image.experience_id,
-                )
-                    ? image.experience_id
-                    : '',
-            })),
+            hotel_images: newImages,
+            existing_hotel_images: existingImages,
+            deleted_hotel_image_ids: deletedImageIds,
         }
 
         setFormData(nextFormData)
@@ -1130,6 +1196,7 @@ function HotelForm({
 
                 <HotelImageSection
                     images={formData.hotel_images}
+                    existingImages={formData.existing_hotel_images}
                     experiences={selectedExperiences}
                     onChange={updateImages}
                     isValidating={isImageValidating}

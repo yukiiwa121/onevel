@@ -1,5 +1,6 @@
 import type {
     HotelFormData,
+    HotelEditFormData,
     HotelFormErrors,
 } from '../types/hotel'
 
@@ -142,7 +143,7 @@ export function acceptsAnyDog(
 }
 
 export function validateHotelForm(
-    data: HotelFormData,
+    data: HotelEditFormData,
     masterData: HotelMasterData,
 ): HotelFormErrors {
     const errors: HotelFormErrors = {}
@@ -357,25 +358,25 @@ export function validateHotelForm(
         }
     })
 
-    // 宿画像
-    if (data.hotel_images.length > MAX_HOTEL_IMAGES) {
-        addError(
-            'hotel.hotel_images',
-            `宿画像は${MAX_HOTEL_IMAGES}枚まで登録できます`,
-        )
-    }
+        // 宿画像
+        if (data.hotel_images.length > MAX_HOTEL_IMAGES) {
+            addError(
+                'hotel.hotel_images',
+                `宿画像は${MAX_HOTEL_IMAGES}枚まで登録できます`,
+            )
+        }
 
-    const primaryImageCount =
-        data.hotel_images.filter(
-            (image) => image.is_primary,
-        ).length
+        const primaryImageCount =
+            data.hotel_images.filter(
+                (image) => image.is_primary,
+            ).length
 
-    if (primaryImageCount > 1) {
-        addError(
-            'hotel.hotel_images',
-            'メイン画像は1枚まで設定できます',
-        )
-    }
+        if (primaryImageCount > 1) {
+            addError(
+                'hotel.hotel_images',
+                'メイン画像は1枚まで設定できます',
+            )
+        }
 
     data.hotel_images.forEach((hotelImage, index) => {
         const prefix = `hotel.hotel_images.${index}`

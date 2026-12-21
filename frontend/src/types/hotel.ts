@@ -43,6 +43,16 @@ export type ExistingHotelImageFormData = {
     is_primary: boolean
 }
 
+// 画像カードで使用する共通画像型
+export type HotelImageItem =
+    | (HotelImageFormData & {
+        kind: 'new'
+    })
+    | (ExistingHotelImageFormData & {
+        kind: 'existing'
+        client_id: string
+    })
+
 // 宿登録フォーム全体
 export type HotelFormData = {
     // 基本情報
