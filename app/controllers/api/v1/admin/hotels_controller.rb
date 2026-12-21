@@ -10,6 +10,13 @@ module Api
                     hotel_images
                 ].freeze
 
+                UPDATE_NESTED_ATTRIBUTES = (
+                    NESTED_ATTRIBUTES + %i[
+                        existing_hotel_images
+                        deleted_hotel_image_ids
+                    ]
+                ).freeze
+
                 MAX_BIGINT_ID = 9_223_372_036_854_775_807
 
                 class ImageUploadError < StandardError
@@ -174,6 +181,141 @@ module Api
                             end
                         end
 
+                def update
+                    uploaded_blobs = []
+                    update_completed = false
+                    error_prefix = "hotel"
+
+                    hotel = Hotel.find(params[:id])
+
+                    attributes = hotel_params(partial: true)
+
+                    hotel_experiences = hotel_experiences_update_params
+                    hotel_dog_acceptances = hotel_dog_acceptances_update_params
+                    hotel_faqs = hotel_faqs_update_params
+
+                    existing_images = existing_hotel_images_params
+                    deleted_ids = deleted_hotel_image_ids_params
+                    new_images = hotel_images_params
+
+                    prepared_images = prepare_uploaded_images!(
+                        new_images,
+                        uploaded_blobs
+                    ) do |index|
+                        error_prefix = "hotel.hotel_images.#{index}"
+                    end
+
+                    hotel.with_lock do
+                        error_prefix = "hotel.hotel_images"
+
+                        validate_image_update_targets!(
+                            hotel,
+                            existing_images,
+                            deleted_ids,
+                            new_images
+                        )
+
+                        error_prefix = "hotel"
+
+                        original_published = hotel.published
+
+                        hotel.assign_attributes(attributes)
+                        hotel.published = false
+                        hotel.save!
+
+                        replace_hotel_experiences!(
+                            hotel,
+                            hotel_experiences
+                        ) do |index|
+                            error_prefix = "hotel.hotel_experiences.#{index}"
+                        end
+
+                        replace_hotel_dog_acceptances!(
+                            hotel,
+                            hotel_dog_acceptances
+                        ) do |index|
+                            error_prefix = "hotel.hotel_dog_acceptances.#{index}"
+                        end
+
+                        replace_hotel_faqs!(
+                            hotel,
+                            hotel_faqs
+                        ) do |index|
+                            error_prefix = "hotel.hotel_faqs.#{index}"
+                        end
+
+                        error_prefix = "hotel.deleted_hotel_image_ids"
+
+                        delete_hotel_images!(hotel, deleted_ids)
+
+                        update_existing_hotel_images!(
+                            hotel,
+                            existing_images
+                        ) do |index|
+                            error_prefix = "hotel.existing_hotel_images.#{index}"
+                        end
+
+                        create_uploaded_hotel_images!(
+                            hotel,
+                            prepared_images
+                        ) do |index|
+                            error_prefix = "hotel.hotel_images.#{index}"
+                        end
+
+                        error_prefix = "hotel"
+
+                        hotel.reload
+
+                        update_published!(
+                            hotel,
+                            default: original_published
+                        )
+                    end
+
+                    update_completed = true
+
+                    render json: {
+                        message: "宿情報を更新しました",
+                        hotel: {
+                            id: hotel.id,
+                            name: hotel.name,
+                            published: hotel.published
+                        }
+                    }, status: :ok
+
+                 rescue ImageUploadError => e
+                    render json: {
+                        error: "宿情報の更新に失敗しました",
+                        errors: [
+                            {
+                                field: "#{error_prefix}.image",
+                                message: e.message
+                            }
+                        ]
+                    }, status: :service_unavailable
+
+                 rescue ActiveRecord::RecordNotFound
+                    render json: {
+                        error: "宿が見つかりませんでした"
+                    }, status: :not_found
+
+                 rescue ActiveRecord::RecordInvalid => e
+                    render json: {
+                        error: "宿情報の更新に失敗しました",
+                        errors: e.record.errors.map do |error|
+                            {
+                                field: "#{error_prefix}.#{error.attribute}",
+                                message: error.message
+                            }
+                        end
+                    }, status: :unprocessable_content
+
+                 ensure
+                    unless update_completed
+                        cleanup_uploaded_blobs(uploaded_blobs)
+                    end
+                end
+
                 private
 
                 def hotel_detail_json(hotel)
@@ -287,12 +429,12 @@ module Api
                     payload
                 end
 
-                def published_param
-                    hotel_payload.fetch(:published, false)
+                def published_param(default: false)
+                    hotel_payload.fetch(:published, default)
                 end
 
-                def update_published!(hotel)
-                    case published_param
+                def update_published!(hotel, default: false)
+                    case published_param(default: default)
                     when true, "true"
                         hotel.update!(published: true)
                     when false, "false"
@@ -630,17 +772,20 @@ module Api
                     end
                 end
 
-                def hotel_params
+                def hotel_params(partial: false)
                  validate_scalar_params!(
                     hotel_payload,
                     "hotel",
-                    except: NESTED_ATTRIBUTES
+                    except: partial ? UPDATE_NESTED_ATTRIBUTES : NESTED_ATTRIBUTES
                     )
-                 validate_id_param!(
-                    hotel_payload,
-                    :prefecture_id,
-                    "hotel"
-                    )
+
+                    if !partial || hotel_payload.key?(:prefecture_id)
+                        validate_id_param!(
+                            hotel_payload,
+                            :prefecture_id,
+                            "hotel"
+                        )
+                    end
 
                  hotel_payload.permit(
                     :name,
@@ -668,6 +813,234 @@ module Api
                     :reservation_url,
                     :website_url
                     )
+                end
+
+                def hotel_experiences_update_params
+                    return nil unless hotel_payload.key?(:hotel_experiences)
+
+                    return ActionController::Parameters.new if
+                        hotel_payload[:hotel_experiences] == ""
+
+                    hotel_experiences_params
+                end
+
+                def hotel_dog_acceptances_update_params
+                    return nil unless hotel_payload.key?(:hotel_dog_acceptances)
+
+                    return ActionController::Parameters.new if
+                        hotel_payload[:hotel_dog_acceptances] == ""
+
+                    hotel_dog_acceptances_params
+                end
+
+                def hotel_faqs_update_params
+                    return nil unless hotel_payload.key?(:hotel_faqs)
+
+                    return ActionController::Parameters.new if
+                        hotel_payload[:hotel_faqs] == ""
+
+                    hotel_faqs_params
+                end
+
+                def replace_hotel_experiences!(hotel, experiences)
+                    return if experiences.nil?
+
+                    hotel.hotel_experiences.destroy_all
+
+                    experiences.each_pair do |index, attributes|
+                        yield index
+
+                        hotel.hotel_experiences.create!(attributes)
+                    end
+
+                    experience_ids = hotel.hotel_experiences.pluck(:experience_id)
+
+                    hotel.hotel_images
+                        .where.not(experience_id: nil)
+                        .where.not(experience_id: experience_ids)
+                        .update_all(experience_id: nil)
+                end
+
+                def replace_hotel_dog_acceptances!(hotel, acceptances)
+                    return if acceptances.nil?
+
+                    hotel.hotel_dog_acceptances.destroy_all
+
+                    acceptances.each_pair do |index, attributes|
+                        yield index
+
+                        hotel.hotel_dog_acceptances.create!(attributes)
+                    end
+                end
+
+                def replace_hotel_faqs!(hotel, faqs)
+                    return if faqs.nil?
+
+                    hotel.hotel_faqs.destroy_all
+
+                    faqs.each_pair do |index, attributes|
+                        yield index
+
+                        hotel.hotel_faqs.create!(attributes)
+                    end
+                end
+
+                def existing_hotel_images_params
+                    images = hotel_payload[:existing_hotel_images]
+
+                    return ActionController::Parameters.new if images.nil?
+
+                    unless images.is_a?(ActionController::Parameters)
+                        raise ActionController::BadRequest,
+                            "既存画像の送信形式が正しくありません"
+                    end
+
+                    images.each_pair do |index, attributes|
+                        unless index.match?(/\A[0-9]+\z/) &&
+                            attributes.is_a?(ActionController::Parameters)
+                            raise ActionController::BadRequest,
+                                "既存画像のデータ形式が正しくありません"
+                        end
+
+                        validate_scalar_params!(
+                            attributes,
+                            "hotel.existing_hotel_images.#{index}"
+                        )
+
+                        validate_id_param!(
+                            attributes,
+                            :id,
+                            "hotel.existing_hotel_images.#{index}"
+                        )
+
+                        if attributes.key?(:experience_id)
+                            validate_id_param!(
+                                attributes,
+                                :experience_id,
+                                "hotel.existing_hotel_images.#{index}",
+                                allow_blank: true
+                            )
+                        end
+                    end
+
+                    hotel_payload.permit(
+                        existing_hotel_images: [
+                            :id,
+                            :experience_id,
+                            :caption,
+                            :sort_order,
+                            :is_primary
+                        ]
+                    ).fetch(
+                        :existing_hotel_images,
+                        ActionController::Parameters.new
+                    )
+                end
+
+                def deleted_hotel_image_ids_params
+                    ids = hotel_payload[:deleted_hotel_image_ids]
+
+                    return [] if ids.nil?
+
+                    unless ids.is_a?(Array)
+                        raise ActionController::BadRequest,
+                            "削除対象画像の送信形式が正しくありません"
+                    end
+
+                    ids.map.with_index do |id, index|
+                        validate_id_param!(
+                            { id: id },
+                            :id,
+                            "hotel.deleted_hotel_image_ids.#{index}"
+                        )
+
+                        id.to_i
+                    end.uniq
+                end
+
+                def validate_image_update_targets!(
+                    hotel,
+                    existing_images,
+                    deleted_ids,
+                    new_images
+                 )
+                    current_ids = hotel.hotel_images.pluck(:id)
+
+                    update_ids = existing_images.values.map do |attributes|
+                        attributes[:id].to_i
+                    end
+
+                    if update_ids.size != update_ids.uniq.size
+                        raise ActionController::BadRequest,
+                            "同じ画像が複数回指定されています"
+                    end
+
+                    unless (update_ids & deleted_ids).empty?
+                        raise ActionController::BadRequest,
+                            "更新対象と削除対象の画像が重複しています"
+                    end
+
+                    unless ((update_ids + deleted_ids) - current_ids).empty?
+                        raise ActionController::BadRequest,
+                            "対象の宿に登録されていない画像が指定されています"
+                    end
+
+                    final_count = current_ids.size -
+                                deleted_ids.size +
+                                new_images.size
+
+                    if final_count > HotelImage::MAX_IMAGES
+                        hotel_image = HotelImage.new
+
+                        hotel_image.errors.add(
+                            :base,
+                            "画像は１宿につき最大１０枚まで登録できます"
+                        )
+
+                        raise ActiveRecord::RecordInvalid.new(hotel_image)
+                    end
+                end
+
+                def delete_hotel_images!(hotel, deleted_ids)
+                    return if deleted_ids.empty?
+
+                    hotel.hotel_images
+                        .where(id: deleted_ids)
+                        .each(&:destroy!)
+                end
+
+                def update_existing_hotel_images!(hotel, existing_images)
+                    ordered_images = existing_images.each_pair.to_a.sort_by do |_, attributes|
+                        [ true, "true" ].include?(attributes[:is_primary]) ? 1 : 0
+                    end
+
+                    ordered_images.each do |index, attributes|
+                        yield index
+
+                        hotel_image = hotel.hotel_images.find(
+                            attributes[:id]
+                        )
+
+                        hotel_image.update!(
+                            attributes.except(:id)
+                        )
+                    end
+                end
+
+                def create_uploaded_hotel_images!(hotel, prepared_images)
+                    prepared_images.each_pair do |index, prepared_image|
+                        yield index
+
+                        hotel_image = hotel.hotel_images.build(
+                            prepared_image.fetch(:attributes)
+                        )
+
+                        hotel_image.image.attach(
+                            prepared_image.fetch(:blob)
+                        )
+
+                        hotel_image.save!
+                    end
                 end
             end
         end
