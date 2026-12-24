@@ -359,7 +359,11 @@ export function validateHotelForm(
     })
 
         // 宿画像
-        if (data.hotel_images.length > MAX_HOTEL_IMAGES) {
+        const totalImageCount =
+            data.hotel_images.length +
+            data.existing_hotel_images.length
+
+        if (totalImageCount > MAX_HOTEL_IMAGES) {
             addError(
                 'hotel.hotel_images',
                 `宿画像は${MAX_HOTEL_IMAGES}枚まで登録できます`,
@@ -368,6 +372,9 @@ export function validateHotelForm(
 
         const primaryImageCount =
             data.hotel_images.filter(
+                (image) => image.is_primary,
+            ).length +
+            data.existing_hotel_images.filter(
                 (image) => image.is_primary,
             ).length
 
@@ -419,9 +426,29 @@ export function validateHotelForm(
         }
     })
 
+    // 登録済み画像
+    data.existing_hotel_images.forEach(
+        (hotelImage, index) => {
+            const prefix =
+                `hotel.existing_hotel_images.${index}`
+
+            if (
+                hotelImage.experience_id !== '' &&
+                !selectedExperienceIds.has(
+                    hotelImage.experience_id,
+                )
+            ) {
+                addError(
+                    `${prefix}.experience_id`,
+                    '選択済みの体験カテゴリーを設定してください',
+                )
+            }
+        },
+    )
+
     // 公開条件
     if (data.published) {
-        if (data.hotel_images.length === 0) {
+        if (totalImageCount === 0) {
             addError(
                 'hotel.published',
                 '公開するには宿画像を1枚以上登録してください',

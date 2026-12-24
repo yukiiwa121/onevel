@@ -671,6 +671,7 @@ function HotelForm({
     }
 
     // 宿画像の更新
+
     function updateImages(
         images: HotelImageItem[],
     ) {
@@ -679,8 +680,8 @@ function HotelForm({
                 (experience) => experience.experience_id,
             ),
         )
-        const newImages: HotelImageFormData[] = []
 
+        const newImages: HotelImageFormData[] = []
         const existingImages: ExistingHotelImageFormData[] = []
 
         // 統合された画像をAPI送信用の形式に振り分ける
@@ -751,37 +752,39 @@ function HotelForm({
 
             const remainingErrors: HotelFormErrors = {}
 
-            // 宿画像の個別項目以外のエラーを再検証
+            // 画像の個別項目以外のエラーを再検証
             Object.keys(prev).forEach((key) => {
                 if (
-                    !key.startsWith(
-                        'hotel.hotel_images.',
-                    ) &&
+                    !key.startsWith('hotel.hotel_images.') &&
+                    !key.startsWith('hotel.existing_hotel_images.') &&
                     nextErrors[key]?.length > 0
                 ) {
                     remainingErrors[key] = nextErrors[key]
                 }
             })
 
-            // 宿画像のエラーを新しいインデックスに移動
-            nextFormData.hotel_images.forEach(
-                (image, newIndex) => {
-                    const oldIndex =
-                        formData.hotel_images.findIndex(
-                            (item) =>
-                                item.client_id ===
-                                image.client_id,
-                        )
+            // 画像のエラーを新しいインデックスに移動
+            function remapImageValidationErrors<T>(
+                arrayField: string,
+                previousImages: T[],
+                nextImages: T[],
+                getImageId: (image: T) => string,
+            ) {
+                nextImages.forEach((image, newIndex) => {
+                    const oldIndex = previousImages.findIndex(
+                        (item) =>
+                            getImageId(item) === getImageId(image),
+                    )
 
                     if (oldIndex === -1) {
                         return
                     }
 
                     const oldPrefix =
-                        `hotel.hotel_images.${oldIndex}.`
+                        `${arrayField}.${oldIndex}.`
 
                     const newPrefix =
-                        `hotel.hotel_images.${newIndex}.`
+                        `${arrayField}.${newIndex}.`
 
                     Object.keys(prev).forEach((key) => {
                         if (!key.startsWith(oldPrefix)) {
@@ -792,15 +795,30 @@ function HotelForm({
                             oldPrefix.length,
                         )
 
-                        const newKey =
-                            `${newPrefix}${field}`
+                        const newKey = `${newPrefix}${field}`
 
                         if (nextErrors[newKey]?.length > 0) {
                             remainingErrors[newKey] =
                                 nextErrors[newKey]
                         }
                     })
-                },
+                })
+            }
+
+            // 新規画像のエラーを更新
+            remapImageValidationErrors(
+                'hotel.hotel_images',
+                formData.hotel_images,
+                nextFormData.hotel_images,
+                (image) => image.client_id,
+            )
+
+            // 登録済み画像のエラーを更新
+            remapImageValidationErrors(
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
             )
 
             return remainingErrors
@@ -812,6 +830,7 @@ function HotelForm({
                 return prev
             }
 
+            // 新規画像のAPIエラーを更新
             let remainingErrors = remapHotelArrayErrors(
                 prev,
                 'hotel.hotel_images',
@@ -820,36 +839,60 @@ function HotelForm({
                 (image) => image.client_id,
             )
 
-            // 画像の追加・削除を確認
+            // 登録済み画像のAPIエラーを更新
+            remainingErrors = remapHotelArrayErrors(
+                remainingErrors,
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
+            )
+
+            // 変更前の全画像の識別子とメイン画像設定
+            const previousImages = new Map<string, boolean>([
+                ...formData.hotel_images.map(
+                    (image): [string, boolean] => [
+                        `new-${image.client_id}`,
+                        image.is_primary,
+                    ],
+                ),
+                ...formData.existing_hotel_images.map(
+                    (image): [string, boolean] => [
+                        `existing-${image.id}`,
+                        image.is_primary,
+                    ],
+                ),
+            ])
+
+            // 変更後の全画像の識別子とメイン画像設定
+            const nextImages = new Map<string, boolean>([
+                ...nextFormData.hotel_images.map(
+                    (image): [string, boolean] => [
+                        `new-${image.client_id}`,
+                        image.is_primary,
+                    ],
+                ),
+                ...nextFormData.existing_hotel_images.map(
+                    (image): [string, boolean] => [
+                        `existing-${image.id}`,
+                        image.is_primary,
+                    ],
+                ),
+            ])
+
+            // 全画像の追加・削除を確認
             const hasImageSelectionChanged =
-                formData.hotel_images.length !==
-                    nextFormData.hotel_images.length ||
-                formData.hotel_images.some(
-                    (previousImage) =>
-                        !nextFormData.hotel_images.some(
-                            (image) =>
-                                image.client_id ===
-                                previousImage.client_id,
-                        ),
+                previousImages.size !== nextImages.size ||
+                Array.from(previousImages.keys()).some(
+                    (id) => !nextImages.has(id),
                 )
 
-            // メイン画像の変更を確認
+            // 全画像のメイン画像の変更を確認
             const hasPrimaryChanged =
-                nextFormData.hotel_images.some(
-                    (image) => {
-                        const previousImage =
-                            formData.hotel_images.find(
-                                (item) =>
-                                    item.client_id ===
-                                    image.client_id,
-                            )
-
-                        return (
-                            previousImage !== undefined &&
-                            previousImage.is_primary !==
-                                image.is_primary
-                        )
-                    },
+                Array.from(nextImages.entries()).some(
+                    ([id, isPrimary]) =>
+                        previousImages.has(id) &&
+                        previousImages.get(id) !== isPrimary,
                 )
 
             const fieldsToClear: string[] = []
@@ -858,7 +901,17 @@ function HotelForm({
             if (hasImageSelectionChanged) {
                 fieldsToClear.push(
                     'hotel.hotel_images',
+                    'hotel.hotel_images.base',
+                    'hotel.existing_hotel_images',
+                    'hotel.existing_hotel_images.base',
                     'hotel.published',
+                )
+            }
+
+            // 削除予定IDが変更された場合
+            if (removedExistingIds.length > 0) {
+                fieldsToClear.push(
+                    'hotel.deleted_hotel_image_ids',
                 )
             }
 
@@ -869,12 +922,23 @@ function HotelForm({
             ) {
                 fieldsToClear.push(
                     'hotel.hotel_images',
+                    'hotel.hotel_images.base',
+                    'hotel.existing_hotel_images',
+                    'hotel.existing_hotel_images.base',
                 )
 
                 nextFormData.hotel_images.forEach(
                     (_, index) => {
                         fieldsToClear.push(
                             `hotel.hotel_images.${index}.is_primary`,
+                        )
+                    },
+                )
+
+                nextFormData.existing_hotel_images.forEach(
+                    (_, index) => {
+                        fieldsToClear.push(
+                            `hotel.existing_hotel_images.${index}.is_primary`,
                         )
                     },
                 )
@@ -888,6 +952,7 @@ function HotelForm({
             return remainingErrors
         })
     }
+
     function handleErrorClick(targetId: string) {
         const target = document.getElementById(targetId)
 

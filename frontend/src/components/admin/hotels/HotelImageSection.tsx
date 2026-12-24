@@ -208,6 +208,8 @@ function HotelImageSection({
 
     return (
         <section
+            id="hotel-image-section"
+            tabIndex={-1}
             aria-labelledby="hotel-image-heading"
             className="rounded-xl bg-white p-6 shadow-sm">
 
