@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ChangeEvent } from 'react'
 import type {
     HotelImageFormData,
+    ExistingHotelImageFormData,
+    HotelImageItem,
 } from '../../../types/hotel'
 import type { Experience } from '../../../types/master'
 import {
@@ -13,16 +15,16 @@ import HotelImageCard from './HotelImageCard'
 
 type HotelImageSectionProps = {
     images: HotelImageFormData[]
+    existingImages: ExistingHotelImageFormData[]
     experiences: Experience[]
-    onChange: (images: HotelImageFormData[]) => void
+    onChange: (images: HotelImageItem[]) => void
     isValidating: boolean
     onValidatingChange: (isValidating: boolean) => void
 }
-
-// 表示順を1から振り直す
+// 既存画像・新規画像の表示順を1から振り直す
 function normalizeSortOrder(
-    images: HotelImageFormData[],
-): HotelImageFormData[] {
+    images: HotelImageItem[],
+): HotelImageItem[] {
     return images.map((image, index) => ({
         ...image,
         sort_order: index + 1,
@@ -30,7 +32,8 @@ function normalizeSortOrder(
 }
 
 function HotelImageSection({
-    images,
+    images: newImages,
+    existingImages,
     experiences,
     onChange,
     isValidating,
@@ -38,6 +41,18 @@ function HotelImageSection({
 }: HotelImageSectionProps) {
     const [errorMessages, setErrorMessages] =
         useState<string[]>([])
+    // 登録済み画像と新規画像を統合
+    const images: HotelImageItem[] = [
+        ...existingImages.map((image) => ({
+            ...image,
+            kind: 'existing' as const,
+            client_id: `existing-${image.id}`,
+        })),
+        ...newImages.map((image) => ({
+            ...image,
+            kind: 'new' as const,
+        })),
+    ].sort((a, b) => a.sort_order - b.sort_order)
 
     // 画像ファイルの追加
     async function handleFileChange(
@@ -78,9 +93,9 @@ function HotelImageSection({
                     validFiles.push(file)
                 }
             }
-
-            const newImages: HotelImageFormData[] =
+            const addedImages: HotelImageItem[] =
                 validFiles.map((file, index) => ({
+                    kind: 'new',
                     client_id: crypto.randomUUID(),
                     image: file,
                     experience_id: '',
@@ -89,16 +104,14 @@ function HotelImageSection({
                     is_primary:
                         images.length === 0 && index === 0,
                 }))
-
-            if (newImages.length > 0) {
-                onChange(
-                    normalizeSortOrder([
-                        ...images,
-                        ...newImages,
-                    ]),
-                )
-            }
-
+                if (addedImages.length > 0) {
+                    onChange(
+                        normalizeSortOrder([
+                            ...images,
+                            ...addedImages,
+                        ]),
+                    )
+                }
             setErrorMessages(errors)
 
         } catch {
@@ -115,7 +128,7 @@ function HotelImageSection({
         clientId: string,
         changes: Partial<
             Pick<
-                HotelImageFormData,
+                HotelImageItem,
                 'experience_id' | 'caption'
             >
         >,
@@ -195,6 +208,8 @@ function HotelImageSection({
 
     return (
         <section
+            id="hotel-image-section"
+            tabIndex={-1}
             aria-labelledby="hotel-image-heading"
             className="rounded-xl bg-white p-6 shadow-sm">
 

@@ -1,4 +1,5 @@
-import type { HotelFormData } from '../types/hotel'
+import type { HotelEditFormData } from '../types/hotel'
+
 
 const FIELD_TARGET_IDS: Record<string, string> = {
     'hotel.name': 'hotel-name',
@@ -9,11 +10,36 @@ const FIELD_TARGET_IDS: Record<string, string> = {
     'hotel.website_url': 'hotel-website-url',
     'hotel.reservation_url': 'hotel-reservation-url',
     'hotel.published': 'hotel-published',
+    'hotel.hotel_images': 'hotel-image-section',
+    'hotel.hotel_images.base': 'hotel-image-section',
+    'hotel.existing_hotel_images': 'hotel-image-section',
+    'hotel.existing_hotel_images.base': 'hotel-image-section',
+    'hotel.deleted_hotel_image_ids': 'hotel-image-section',
+}
+
+// 画像のエラー項目に対応する遷移先を取得
+function getImageErrorTargetId(
+    clientId: string,
+    itemField: string,
+): string {
+    switch (itemField) {
+        case 'is_primary':
+            return `image-primary-${clientId}`
+
+        case 'experience_id':
+            return `image-experience-${clientId}`
+
+        case 'caption':
+            return `image-caption-${clientId}`
+
+        default:
+            return `hotel-image-card-${clientId}`
+    }
 }
 
 export function getHotelErrorTargetId(
     field: string,
-    formData: HotelFormData,
+    formData: HotelEditFormData,
 ): string | null {
     if (
         Object.prototype.hasOwnProperty.call(
@@ -24,7 +50,14 @@ export function getHotelErrorTargetId(
         return FIELD_TARGET_IDS[field]
     }
 
-    const match = /^hotel\.(hotel_experiences|hotel_dog_acceptances|hotel_faqs)\.(\d+)\.(.+)$/.exec(
+    // 削除予定画像IDの個別エラー
+    if (
+        field.startsWith('hotel.deleted_hotel_image_ids.')
+    ) {
+        return 'hotel-image-section'
+    }
+
+    const match = /^hotel\.(hotel_experiences|hotel_dog_acceptances|hotel_faqs|hotel_images|existing_hotel_images)\.(\d+)\.(.+)$/.exec(
         field,
     )
 
@@ -93,6 +126,35 @@ export function getHotelErrorTargetId(
             }
 
             return null
+        }
+
+        // 新規画像
+        case 'hotel_images': {
+            const image = formData.hotel_images[index]
+
+            if (!image) {
+                return 'hotel-image-section'
+            }
+
+            return getImageErrorTargetId(
+                image.client_id,
+                itemField,
+            )
+        }
+
+        // 登録済み画像
+        case 'existing_hotel_images': {
+            const image =
+                formData.existing_hotel_images[index]
+
+            if (!image) {
+                return 'hotel-image-section'
+            }
+
+            return getImageErrorTargetId(
+                `existing-${image.id}`,
+                itemField,
+            )
         }
 
         default:
