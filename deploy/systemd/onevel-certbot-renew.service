@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew OneVel Let's Encrypt certificate
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/onevel
+ExecStart=/opt/onevel/deploy/scripts/renew-certificate.sh

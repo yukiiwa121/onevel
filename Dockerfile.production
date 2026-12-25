@@ -1,0 +1,51 @@
+FROM node:24-bookworm AS frontend-build
+
+WORKDIR /frontend
+
+COPY frontend/package*.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+FROM ruby:3.4.13-bookworm AS web
+
+ENV RAILS_ENV=production
+
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+      build-essential \
+      libpq-dev \
+      libvips \
+      postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN gem install bundler
+
+COPY Gemfile Gemfile.lock ./
+RUN bundle config set without "development test" && bundle install
+
+COPY . .
+
+RUN SECRET_KEY_BASE_DUMMY=1 bundle exec rails assets:precompile
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ruby -rnet/http -e 'response = Net::HTTP.start("127.0.0.1", 3000) { |http| http.get("/up", { "Host" => ENV.fetch("APP_HOST"), "X-Forwarded-Proto" => "https" }) }; exit(response.is_a?(Net::HTTPSuccess) ? 0 : 1)'
+
+EXPOSE 3000
+
+CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
+
+FROM nginx:1.28-alpine AS nginx
+
+COPY --from=frontend-build /frontend/dist/ /usr/share/nginx/html/
+COPY deploy/nginx/onevel.conf /etc/nginx/conf.d/default.conf
+COPY deploy/nginx/https.conf.template /etc/nginx/templates/https.conf.template
+COPY deploy/nginx/entrypoint.sh /usr/local/bin/onevel-nginx-entrypoint
+RUN chmod +x /usr/local/bin/onevel-nginx-entrypoint
+
+ENTRYPOINT ["/usr/local/bin/onevel-nginx-entrypoint"]
+
+EXPOSE 80 443
