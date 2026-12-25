@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RULES_FILE="/etc/onevel/onevel-imds.nft"
+
+if /usr/sbin/nft list table inet onevel_imds >/dev/null 2>&1; then
+  /usr/sbin/nft delete table inet onevel_imds
+fi
+
+/usr/sbin/nft -f "$RULES_FILE"

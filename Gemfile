@@ -44,6 +44,7 @@ gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 1.2"
+gem "aws-sdk-s3", "~> 1.0"
 
 # JSON gem 3系との互換性問題を回避するため
 gem "json", "~> 2.0"

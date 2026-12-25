@@ -1,0 +1,123 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.production}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: web
+    environment:
+      RAILS_ENV: production
+      RAILS_LOG_TO_STDOUT: "true"
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY:-}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env.production}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.production}
+      CACHE_DATABASE_URL: ${CACHE_DATABASE_URL:?Set CACHE_DATABASE_URL in .env.production}
+      QUEUE_DATABASE_URL: ${QUEUE_DATABASE_URL:?Set QUEUE_DATABASE_URL in .env.production}
+      CABLE_DATABASE_URL: ${CABLE_DATABASE_URL:?Set CABLE_DATABASE_URL in .env.production}
+      DB_HOST: db
+      DB_USERNAME: ${POSTGRES_USER:?Set POSTGRES_USER in .env.production}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      AWS_REGION: ${AWS_REGION:?Set AWS_REGION in .env.production}
+      AWS_STORAGE_BUCKET: ${AWS_STORAGE_BUCKET:?Set AWS_STORAGE_BUCKET in .env.production}
+      AWS_BACKUP_BUCKET: ${AWS_BACKUP_BUCKET:?Set AWS_BACKUP_BUCKET in .env.production}
+      APP_HOST: ${APP_HOST:?Set APP_HOST in .env.production}
+      SOLID_QUEUE_IN_PUMA: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      aws_egress:
+        ipv4_address: 172.30.240.10
+      frontend: {}
+      database: {}
+    expose:
+      - "3000"
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: nginx
+    ports:
+      - "${NGINX_HTTP_PORT:-8080}:80"
+      - "${NGINX_HTTPS_PORT:-8443}:443"
+    environment:
+      APP_HOST: ${APP_HOST:?Set APP_HOST in .env.production}
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_webroot:/var/www/certbot:ro
+    depends_on:
+      web:
+        condition: service_started
+    networks:
+      - frontend
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  certbot:
+    image: certbot/certbot:latest
+    profiles: ["certificates"]
+    environment:
+      APP_HOST: ${APP_HOST:?Set APP_HOST in .env.production}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:?Set LETSENCRYPT_EMAIL in .env.production}
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_webroot:/var/www/certbot
+    networks:
+      - certbot_egress
+
+volumes:
+  postgres_data:
+  letsencrypt:
+  certbot_webroot:
+
+networks:
+  frontend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.241.0/24
+  database:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.242.0/24
+  aws_egress:
+    ipam:
+      config:
+        - subnet: 172.30.240.0/24
+  certbot_egress:
+    ipam:
+      config:
+        - subnet: 172.30.243.0/24
