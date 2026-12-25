@@ -47,7 +47,7 @@ gem "image_processing", "~> 1.2"
 gem "aws-sdk-s3", "~> 1.0"
 
 # JSON gem 3系との互換性問題を回避するため
-gem "json", "~> 2.0"
+gem "json", "~> 3.3"
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
