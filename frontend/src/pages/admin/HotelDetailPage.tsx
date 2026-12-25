@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useRef,  useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import Header from '../../components/common/Header'
-import { getAdminHotel, HotelApiError } from '../../api/hotels'
+import HotelDeleteDialog from '../../components/admin/hotels/HotelDeleteDialog'
+import { getAdminHotel, deleteHotel, HotelApiError } from '../../api/hotels'
 import { getHotelMasterData, MasterApiError } from '../../api/masters'
 import type { HotelDetail } from '../../types/hotel'
 import type { HotelMasterData } from '../../types/master'
@@ -129,6 +130,7 @@ type HotelDetailContentProps = {
 
 function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
     const { refreshUser } = useAuth()
+    const navigate = useNavigate()
 
     const [hotel, setHotel] = useState<HotelDetail | null>(null)
 
@@ -139,6 +141,21 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
     const [errorMessage, setErrorMessage] = useState('')
     const [errorStatus, setErrorStatus] = useState<number | null>(null)
     const [retryCount, setRetryCount] = useState(0)
+
+    // 宿削除処理
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] =
+        useState(false)
+
+    const [isDeleting, setIsDeleting] = useState(false)
+
+    const [deleteErrorMessage, setDeleteErrorMessage] =
+        useState('')
+
+    const [deleteErrorStatus, setDeleteErrorStatus] =
+        useState<number | null>(null)
+
+    // 削除APIの二重送信防止
+    const deletingRef = useRef(false)
 
     // 宿詳細情報・マスターデータの取得
     useEffect(() => {
@@ -175,6 +192,9 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
 
                 setHotel(hotelResponse.hotel)
                 setMasterData(masters)
+                // 宿情報の取得成功後に削除エラーを解除
+                setDeleteErrorMessage('')
+                setDeleteErrorStatus(null)
             } catch (error) {
                 if (controller.signal.aborted) return
 
@@ -248,6 +268,106 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
     // 認証状態の再確認
     async function handleAuthRetry() {
         await refreshUser()
+    }
+
+    // 削除確認モーダルを閉じる
+    function handleOpenDeleteDialog() {
+        if (hotel === null || deletingRef.current) return
+
+        setIsDeleteDialogOpen(true)
+    }
+
+    // 削除確認モーダルを閉じる
+    function handleCloseDeleteDialog() {
+        if (deletingRef.current) return
+
+        setIsDeleteDialogOpen(false)
+    }
+
+    // 削除失敗後の宿登録状況の確認
+    async function handleCheckDeleteStatus() {
+        if (deletingRef.current) return
+
+        setIsDeleteDialogOpen(false)
+
+        // 宿が存在しない場合は宿一覧へ戻る
+        if (deleteErrorStatus === 404) {
+            navigate('/admin/hotels', {
+                replace: true,
+            })
+            return
+        }
+
+        // 認証状態・管理者権限の再確認
+        if (
+            deleteErrorStatus === 401 ||
+            deleteErrorStatus === 403
+        ) {
+            await refreshUser()
+            return
+        }
+
+        // その他のエラーは宿詳細情報を再取得
+        handleRetry()
+    }
+
+    // 宿の削除
+    async function handleDeleteHotel() {
+        if (
+            hotel === null ||
+            !isDeleteDialogOpen ||
+            deletingRef.current ||
+            deleteErrorMessage
+        ) {
+            return
+        }
+
+        // 二重送信の防止
+        deletingRef.current = true
+        setIsDeleting(true)
+        setDeleteErrorMessage('')
+        setDeleteErrorStatus(null)
+
+        try {
+            await deleteHotel(hotel.id)
+
+            // 削除成功後は宿一覧へ遷移
+            navigate('/admin/hotels', {
+                replace: true,
+            })
+        } catch (error) {
+            if (error instanceof HotelApiError) {
+                setDeleteErrorStatus(error.status)
+
+                if (error.status === 401) {
+                    setDeleteErrorMessage(
+                        'セッションの有効期限が切れた可能性があります',
+                    )
+                } else if (error.status === 403) {
+                    setDeleteErrorMessage(
+                        '宿を削除する権限がありません',
+                    )
+                } else if (error.status === 404) {
+                    setDeleteErrorMessage(
+                        '指定された宿泊施設が見つかりませんでした。' +
+                        'すでに削除されている可能性があります。',
+                    )
+                } else {
+                    setDeleteErrorMessage(error.message)
+                }
+            } else {
+                setDeleteErrorStatus(null)
+
+                setDeleteErrorMessage(
+                    error instanceof Error
+                        ? error.message
+                        : '宿の削除に失敗しました',
+                )
+            }
+        } finally {
+            deletingRef.current = false
+            setIsDeleting(false)
+        }
     }
 
     const isUnauthorized = errorStatus === 401
@@ -428,18 +548,36 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
                                         {hotel.published ? '公開中' : '非公開'}
                                     </span>
 
-                                    {/* 編集ボタン */}
-                                    <Link
-                                        to={`/admin/hotels/${hotel.id}/edit`}
-                                        className="inline-flex items-center justify-center
-                                                rounded-lg bg-green-700 px-6 py-3
-                                                text-sm font-medium text-white
-                                                hover:bg-green-800">
-                                        宿情報を編集する
-                                    </Link>
+                                    {/* 操作ボタン */}
+                                    <div className="flex flex-wrap justify-end gap-3">
+
+                                        {/* 削除ボタン */}
+                                        <button
+                                            type="button"
+                                            onClick={handleOpenDeleteDialog}
+                                            disabled={isDeleting}
+                                            className="inline-flex items-center
+                                                       justify-center rounded-lg
+                                                       border border-red-700
+                                                       bg-white px-6 py-3
+                                                       text-sm font-medium text-red-700
+                                                       hover:bg-red-50
+                                                       disabled:cursor-not-allowed
+                                                       disabled:opacity-50">
+                                            宿を削除する
+                                        </button>
+
+                                        {/* 編集ボタン */}
+                                        <Link
+                                            to={`/admin/hotels/${hotel.id}/edit`}
+                                            className="inline-flex items-center justify-center
+                                                       rounded-lg bg-green-700 px-6 py-3
+                                                       text-sm font-medium text-white
+                                                       hover:bg-green-800">
+                                            宿情報を編集する
+                                        </Link>
+                                    </div>
                                 </div>
-
-
                             </div>
                         </section>
 
@@ -840,6 +978,20 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
                     </Link>
                 </div>
             </main>
+
+            {/* 宿削除確認モーダル */}
+            {hotel !== null && (
+                <HotelDeleteDialog
+                    isOpen={isDeleteDialogOpen}
+                    hotelId={hotel.id}
+                    hotelName={hotel.name}
+                    isDeleting={isDeleting}
+                    errorMessage={deleteErrorMessage}
+                    onClose={handleCloseDeleteDialog}
+                    onDelete={handleDeleteHotel}
+                    onCheckStatus={handleCheckDeleteStatus}
+                />
+            )}
         </div>
     )
 }
