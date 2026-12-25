@@ -153,7 +153,8 @@ function HotelCreatePage() {
 
                 {/* 宿登録フォーム */}
                 {canShowForm && masterData && (
-                    <HotelForm masterData={masterData} />
+                    <HotelForm masterData={masterData}
+                               mode="create" />
                 )}
 
             </main>

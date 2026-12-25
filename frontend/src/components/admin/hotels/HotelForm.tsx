@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import type { FormEvent } from 'react'
-import type { HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData, HotelFaqFormData,} from '../../../types/hotel'
+import type {
+                HotelFormData, HotelExperienceFormData, HotelImageFormData, HotelDogAcceptanceFormData,
+                HotelFaqFormData, HotelEditFormData, HotelFormMode,
+                ExistingHotelImageFormData, HotelImageItem, } from '../../../types/hotel'
 import type { HotelMasterData } from '../../../types/master'
 import BasicInfoSection from './BasicInfoSection'
 import ExperienceSection from './ExperienceSection'
@@ -14,7 +17,7 @@ import FaqSection from './FaqSection'
 import HotelImageSection from './HotelImageSection'
 import PublishSection from './PublishSection'
 import HotelFormActions from './HotelFormActions'
-import { createHotel, HotelApiError } from '../../../api/hotels'
+import { createHotel, updateHotel, HotelApiError } from '../../../api/hotels'
 import { validateHotelForm } from '../../../utils/hotelValidation'
 import { convertHotelApiErrors, mergeHotelFormErrors, clearHotelFormErrors, remapHotelArrayErrors, } from'../../../utils/hotelErrors'
 import { getHotelErrorTargetId } from '../../../utils/hotelErrorTargets'
@@ -25,11 +28,21 @@ import type{
 
 type HotelFormProps = {
     masterData: HotelMasterData
-    initialValues?: HotelFormData
-}
+} & (
+    | {
+        mode: Extract<HotelFormMode, 'create'>
+        initialValues?: never
+        hotelId?: never
+    }
+    | {
+        mode: Extract<HotelFormMode, 'edit'>
+        initialValues: HotelEditFormData
+        hotelId: number
+    }
+)
 
 // フォームの初期値
-function createInitialFormData(): HotelFormData {
+function createInitialFormData(): HotelEditFormData {
     return {
         name: '',
         prefecture_id: '',
@@ -68,19 +81,33 @@ function createInitialFormData(): HotelFormData {
         hotel_dog_acceptances: [],
         hotel_faqs: [],
         hotel_images: [],
+        existing_hotel_images: [],
+        deleted_hotel_image_ids: [],
     }
 }
 
 function HotelForm({
     masterData,
     initialValues,
+    mode,
+    hotelId,
 }: HotelFormProps) {
     const [formData, setFormData] =
-        useState<HotelFormData>(
+        useState<HotelEditFormData>(
             () => initialValues ?? createInitialFormData(),
         )
 
     const navigate = useNavigate()
+
+    const actionLabel = mode === 'edit' ? '更新' : '登録'
+
+    const returnPath = mode === 'edit'
+        ? `/admin/hotels/${hotelId}`
+        : '/admin/dashboard'
+
+    const returnLabel = mode === 'edit'
+        ? '宿詳細画面へ戻る'
+        : 'ダッシュボードへ戻る'
 
     const [isImageValidating, setIsImageValidating] =
         useState(false)
@@ -94,7 +121,7 @@ function HotelForm({
     const [serverErrors, setServerErrors] =
         useState<HotelFormErrors>({})
 
-    const [createdHotel, setCreatedHotel] =
+    const [savedHotel, setSavedHotel] =
         useState<HotelCreateResponse | null>(null)
 
     const submittingRef = useRef(false)
@@ -206,12 +233,12 @@ function HotelForm({
             ),
         )
 
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
 
             hotel_experiences: experiences,
 
-            // 選択解除されたカテゴリーと宿画像の関連付けを解除
+            // 選択解除されたカテゴリーと新規画像の関連付けを解除
             hotel_images: formData.hotel_images.map(
                 (image) => ({
                     ...image,
@@ -222,8 +249,20 @@ function HotelForm({
                         : '',
                 }),
             ),
-        }
 
+            // 選択解除されたカテゴリーと登録済み画像の関連付けを解除
+            existing_hotel_images:
+                formData.existing_hotel_images.map(
+                    (image) => ({
+                        ...image,
+                        experience_id: selectedIds.has(
+                            image.experience_id,
+                        )
+                            ? image.experience_id
+                            : '',
+                    }),
+                ),
+        }
         setFormData(nextFormData)
 
         // フロントエンドのエラーを再検証
@@ -318,6 +357,15 @@ function HotelForm({
                 (image) => image.client_id,
             )
 
+            // 登録済み画像のカテゴリー関連エラーを更新
+            remainingErrors = remapHotelArrayErrors(
+                remainingErrors,
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
+            )
+
             // カテゴリーの選択状態が変化したか確認
             const hasSelectionChanged =
                 formData.hotel_experiences.length !==
@@ -345,7 +393,7 @@ function HotelForm({
     function updateFaqs(
         faqs: HotelFaqFormData[],
     ) {
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
             hotel_faqs: faqs,
         }
@@ -459,7 +507,7 @@ function HotelForm({
     function updateDogAcceptances(
         acceptances: HotelDogAcceptanceFormData[],
     ) {
-        const nextFormData: HotelFormData = {
+        const nextFormData: HotelEditFormData = {
             ...formData,
             hotel_dog_acceptances: acceptances,
         }
@@ -623,8 +671,9 @@ function HotelForm({
     }
 
     // 宿画像の更新
+
     function updateImages(
-        images: HotelImageFormData[],
+        images: HotelImageItem[],
     ) {
         const selectedIds = new Set(
             formData.hotel_experiences.map(
@@ -632,18 +681,60 @@ function HotelForm({
             ),
         )
 
-        const nextFormData: HotelFormData = {
-            ...formData,
+        const newImages: HotelImageFormData[] = []
+        const existingImages: ExistingHotelImageFormData[] = []
 
-            // 選択済みカテゴリーとの関連付けのみ維持
-            hotel_images: images.map((image) => ({
-                ...image,
-                experience_id: selectedIds.has(
-                    image.experience_id,
-                )
+        // 統合された画像をAPI送信用の形式に振り分ける
+        images.forEach((image, index) => {
+            const commonAttributes = {
+                experience_id: selectedIds.has(image.experience_id)
                     ? image.experience_id
                     : '',
-            })),
+                caption: image.caption,
+                sort_order: index + 1,
+                is_primary: image.is_primary,
+            }
+
+            if (image.kind === 'new') {
+                newImages.push({
+                    client_id: image.client_id,
+                    image: image.image,
+                    ...commonAttributes,
+                })
+            } else {
+                existingImages.push({
+                    id: image.id,
+                    image_url: image.image_url,
+                    ...commonAttributes,
+                })
+            }
+        })
+
+        // 削除された登録済み画像のIDを取得
+        const remainingExistingIds = new Set(
+            existingImages.map((image) => image.id),
+        )
+
+        const removedExistingIds =
+            formData.existing_hotel_images
+                .filter(
+                    (image) => !remainingExistingIds.has(image.id),
+                )
+                .map((image) => image.id)
+
+        // 削除予定の画像IDを保持
+        const deletedImageIds = [
+            ...new Set([
+                ...formData.deleted_hotel_image_ids,
+                ...removedExistingIds,
+            ]),
+        ]
+
+        const nextFormData: HotelEditFormData = {
+            ...formData,
+            hotel_images: newImages,
+            existing_hotel_images: existingImages,
+            deleted_hotel_image_ids: deletedImageIds,
         }
 
         setFormData(nextFormData)
@@ -661,37 +752,39 @@ function HotelForm({
 
             const remainingErrors: HotelFormErrors = {}
 
-            // 宿画像の個別項目以外のエラーを再検証
+            // 画像の個別項目以外のエラーを再検証
             Object.keys(prev).forEach((key) => {
                 if (
-                    !key.startsWith(
-                        'hotel.hotel_images.',
-                    ) &&
+                    !key.startsWith('hotel.hotel_images.') &&
+                    !key.startsWith('hotel.existing_hotel_images.') &&
                     nextErrors[key]?.length > 0
                 ) {
                     remainingErrors[key] = nextErrors[key]
                 }
             })
 
-            // 宿画像のエラーを新しいインデックスに移動
-            nextFormData.hotel_images.forEach(
-                (image, newIndex) => {
-                    const oldIndex =
-                        formData.hotel_images.findIndex(
-                            (item) =>
-                                item.client_id ===
-                                image.client_id,
-                        )
+            // 画像のエラーを新しいインデックスに移動
+            function remapImageValidationErrors<T>(
+                arrayField: string,
+                previousImages: T[],
+                nextImages: T[],
+                getImageId: (image: T) => string,
+            ) {
+                nextImages.forEach((image, newIndex) => {
+                    const oldIndex = previousImages.findIndex(
+                        (item) =>
+                            getImageId(item) === getImageId(image),
+                    )
 
                     if (oldIndex === -1) {
                         return
                     }
 
                     const oldPrefix =
-                        `hotel.hotel_images.${oldIndex}.`
+                        `${arrayField}.${oldIndex}.`
 
                     const newPrefix =
-                        `hotel.hotel_images.${newIndex}.`
+                        `${arrayField}.${newIndex}.`
 
                     Object.keys(prev).forEach((key) => {
                         if (!key.startsWith(oldPrefix)) {
@@ -702,15 +795,30 @@ function HotelForm({
                             oldPrefix.length,
                         )
 
-                        const newKey =
-                            `${newPrefix}${field}`
+                        const newKey = `${newPrefix}${field}`
 
                         if (nextErrors[newKey]?.length > 0) {
                             remainingErrors[newKey] =
                                 nextErrors[newKey]
                         }
                     })
-                },
+                })
+            }
+
+            // 新規画像のエラーを更新
+            remapImageValidationErrors(
+                'hotel.hotel_images',
+                formData.hotel_images,
+                nextFormData.hotel_images,
+                (image) => image.client_id,
+            )
+
+            // 登録済み画像のエラーを更新
+            remapImageValidationErrors(
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
             )
 
             return remainingErrors
@@ -722,6 +830,7 @@ function HotelForm({
                 return prev
             }
 
+            // 新規画像のAPIエラーを更新
             let remainingErrors = remapHotelArrayErrors(
                 prev,
                 'hotel.hotel_images',
@@ -730,36 +839,60 @@ function HotelForm({
                 (image) => image.client_id,
             )
 
-            // 画像の追加・削除を確認
+            // 登録済み画像のAPIエラーを更新
+            remainingErrors = remapHotelArrayErrors(
+                remainingErrors,
+                'hotel.existing_hotel_images',
+                formData.existing_hotel_images,
+                nextFormData.existing_hotel_images,
+                (image) => String(image.id),
+            )
+
+            // 変更前の全画像の識別子とメイン画像設定
+            const previousImages = new Map<string, boolean>([
+                ...formData.hotel_images.map(
+                    (image): [string, boolean] => [
+                        `new-${image.client_id}`,
+                        image.is_primary,
+                    ],
+                ),
+                ...formData.existing_hotel_images.map(
+                    (image): [string, boolean] => [
+                        `existing-${image.id}`,
+                        image.is_primary,
+                    ],
+                ),
+            ])
+
+            // 変更後の全画像の識別子とメイン画像設定
+            const nextImages = new Map<string, boolean>([
+                ...nextFormData.hotel_images.map(
+                    (image): [string, boolean] => [
+                        `new-${image.client_id}`,
+                        image.is_primary,
+                    ],
+                ),
+                ...nextFormData.existing_hotel_images.map(
+                    (image): [string, boolean] => [
+                        `existing-${image.id}`,
+                        image.is_primary,
+                    ],
+                ),
+            ])
+
+            // 全画像の追加・削除を確認
             const hasImageSelectionChanged =
-                formData.hotel_images.length !==
-                    nextFormData.hotel_images.length ||
-                formData.hotel_images.some(
-                    (previousImage) =>
-                        !nextFormData.hotel_images.some(
-                            (image) =>
-                                image.client_id ===
-                                previousImage.client_id,
-                        ),
+                previousImages.size !== nextImages.size ||
+                Array.from(previousImages.keys()).some(
+                    (id) => !nextImages.has(id),
                 )
 
-            // メイン画像の変更を確認
+            // 全画像のメイン画像の変更を確認
             const hasPrimaryChanged =
-                nextFormData.hotel_images.some(
-                    (image) => {
-                        const previousImage =
-                            formData.hotel_images.find(
-                                (item) =>
-                                    item.client_id ===
-                                    image.client_id,
-                            )
-
-                        return (
-                            previousImage !== undefined &&
-                            previousImage.is_primary !==
-                                image.is_primary
-                        )
-                    },
+                Array.from(nextImages.entries()).some(
+                    ([id, isPrimary]) =>
+                        previousImages.has(id) &&
+                        previousImages.get(id) !== isPrimary,
                 )
 
             const fieldsToClear: string[] = []
@@ -768,7 +901,17 @@ function HotelForm({
             if (hasImageSelectionChanged) {
                 fieldsToClear.push(
                     'hotel.hotel_images',
+                    'hotel.hotel_images.base',
+                    'hotel.existing_hotel_images',
+                    'hotel.existing_hotel_images.base',
                     'hotel.published',
+                )
+            }
+
+            // 削除予定IDが変更された場合
+            if (removedExistingIds.length > 0) {
+                fieldsToClear.push(
+                    'hotel.deleted_hotel_image_ids',
                 )
             }
 
@@ -779,12 +922,23 @@ function HotelForm({
             ) {
                 fieldsToClear.push(
                     'hotel.hotel_images',
+                    'hotel.hotel_images.base',
+                    'hotel.existing_hotel_images',
+                    'hotel.existing_hotel_images.base',
                 )
 
                 nextFormData.hotel_images.forEach(
                     (_, index) => {
                         fieldsToClear.push(
                             `hotel.hotel_images.${index}.is_primary`,
+                        )
+                    },
+                )
+
+                nextFormData.existing_hotel_images.forEach(
+                    (_, index) => {
+                        fieldsToClear.push(
+                            `hotel.existing_hotel_images.${index}.is_primary`,
                         )
                     },
                 )
@@ -798,6 +952,7 @@ function HotelForm({
             return remainingErrors
         })
     }
+
     function handleErrorClick(targetId: string) {
         const target = document.getElementById(targetId)
 
@@ -819,19 +974,22 @@ function HotelForm({
     function handleCancel() {
         if (submittingRef.current) return
 
-        if (createdHotel !== null) {
-            navigate('/admin/dashboard')
+        // 登録・更新完了後は確認なしで戻る
+        if (savedHotel !== null) {
+            navigate(returnPath)
             return
         }
 
+        const cancelLabel = mode === 'edit' ? '編集' : '登録'
+
         const confirmed = window.confirm(
-            '登録キャンセルしますか？\n' +
+            `${cancelLabel}をキャンセルしますか？\n` +
             '入力した内容は保存されません。',
         )
 
-        if (!confirmed) return
-
-        navigate('/admin/dashboard')
+        if (confirmed) {
+            navigate(returnPath)
+        }
     }
 
     // 宿登録処理
@@ -844,7 +1002,7 @@ function HotelForm({
         if (
             submittingRef.current ||
             isImageValidating ||
-            createdHotel !== null
+            savedHotel !== null
         ) {
             return
         }
@@ -872,9 +1030,11 @@ function HotelForm({
         setIsSubmitting(true)
 
         try {
-            const response = await createHotel(formData)
+            const response = mode === 'edit'
+                 ? await updateHotel(hotelId, formData)
+                 : await createHotel(formData)
 
-            setCreatedHotel(response)
+            setSavedHotel(response)
         } catch (error) {
             if (error instanceof HotelApiError) {
                 setErrorMessage(error.message)
@@ -886,7 +1046,7 @@ function HotelForm({
                 setErrorMessage(error.message)
             } else {
                 setErrorMessage(
-                    '宿の登録に失敗しました',
+                        `宿の${actionLabel}に失敗しました`,
                 )
             }
 
@@ -907,7 +1067,7 @@ function HotelForm({
             ),
         )
 
-    if (createdHotel !== null) {
+    if (savedHotel !== null) {
             return (
                 <section
                     className="rounded-xl border border-green-200
@@ -917,11 +1077,11 @@ function HotelForm({
                         role="status"
                         className="mb-4 text-center text-2xl
                                 font-bold text-green-800">
-                        {createdHotel.message}
+                        {savedHotel.message}
                     </h2>
 
                     <p className="mb-6 text-center text-gray-600">
-                        宿泊施設の登録が完了しました。
+                        宿泊施設の{actionLabel}が完了しました。
                     </p>
 
                     <dl className="space-y-4 rounded-lg
@@ -932,7 +1092,7 @@ function HotelForm({
                                 宿ID
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.id}
+                                {savedHotel.hotel.id}
                             </dd>
                         </div>
 
@@ -941,7 +1101,7 @@ function HotelForm({
                                 宿名
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.name}
+                                {savedHotel.hotel.name}
                             </dd>
                         </div>
 
@@ -950,7 +1110,7 @@ function HotelForm({
                                 公開状態
                             </dt>
                             <dd className="font-medium text-gray-800">
-                                {createdHotel.hotel.published
+                                {savedHotel.hotel.published
                                     ? '公開'
                                     : '非公開'}
                             </dd>
@@ -965,7 +1125,7 @@ function HotelForm({
                             className="rounded-lg bg-green-700
                                     px-8 py-3 font-medium
                                     text-white hover:bg-green-800">
-                            ダッシュボードへ戻る
+                            {returnLabel}
                         </button>
                     </div>
 
@@ -989,7 +1149,7 @@ function HotelForm({
                     <h2 className="text-lg font-semibold text-red-800">
                         {hasDisplayErrors
                             ? '入力内容を確認してください'
-                            : '宿の登録に失敗しました'}
+                            :  `宿の${actionLabel}に失敗しました` }
                     </h2>
 
                     {/* API全体・通信などのエラー */}
@@ -1003,7 +1163,7 @@ function HotelForm({
                     {hasDisplayErrors && (
                         <>
                             <p className="mt-2 text-sm text-red-700">
-                                以下の項目を確認してから登録してください。
+                                以下の項目を確認してから{actionLabel}してください。
                             </p>
                             <ul className="list-disc space-y-1 pl-5 text-sm text-red-700">
                                 {Object.entries(displayErrors).map(
@@ -1101,6 +1261,7 @@ function HotelForm({
 
                 <HotelImageSection
                     images={formData.hotel_images}
+                    existingImages={formData.existing_hotel_images}
                     experiences={selectedExperiences}
                     onChange={updateImages}
                     isValidating={isImageValidating}
@@ -1118,6 +1279,7 @@ function HotelForm({
             </fieldset>
 
             <HotelFormActions
+                mode={mode}
                 published={formData.published}
                 isImageValidating={isImageValidating}
                 isSubmitting={isSubmitting}

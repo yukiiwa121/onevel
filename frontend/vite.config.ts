@@ -12,6 +12,10 @@ export default defineConfig({
         target: 'http://web:3000',
         changeOrigin: false,
       },
+      '/rails/active_storage': {
+        target: 'http://web:3000',
+        changeOrigin: false,
+      },
     },
   },
 })

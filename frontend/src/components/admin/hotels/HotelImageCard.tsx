@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import type {
-    HotelImageFormData,
+    HotelImageItem,
 } from '../../../types/hotel'
 import type { Experience } from '../../../types/master'
 
 type HotelImageCardProps = {
-    hotelImage: HotelImageFormData
+    hotelImage: HotelImageItem
     experiences: Experience[]
     index: number
     totalImages: number
@@ -13,7 +13,7 @@ type HotelImageCardProps = {
         clientId: string,
         changes: Partial<
             Pick<
-                HotelImageFormData,
+                HotelImageItem,
                 'experience_id' | 'caption'
             >
         >,
@@ -50,15 +50,35 @@ function HotelImageCard({
 }: HotelImageCardProps) {
     const imageRef = useRef<HTMLImageElement>(null)
 
-    // プレビュー用URLの生成・解放
+    const imageFile =
+        hotelImage.kind === 'new'
+            ? hotelImage.image
+            : null
+
+    const existingImageUrl =
+        hotelImage.kind === 'existing'
+            ? hotelImage.image_url
+            : null
+
+    // プレビュー用URLの設定・解放
     useEffect(() => {
         const imageElement = imageRef.current
 
         if (!imageElement) return
 
-        const objectUrl = URL.createObjectURL(
-            hotelImage.image,
-        )
+        // 登録済み画像
+        if (existingImageUrl !== null) {
+            imageElement.src = existingImageUrl
+
+            return () => {
+                imageElement.removeAttribute('src')
+            }
+        }
+
+        // 新規追加画像
+        if (imageFile === null) return
+
+        const objectUrl = URL.createObjectURL(imageFile)
 
         imageElement.src = objectUrl
 
@@ -66,7 +86,7 @@ function HotelImageCard({
             imageElement.removeAttribute('src')
             URL.revokeObjectURL(objectUrl)
         }
-    }, [hotelImage.image])
+    }, [imageFile, existingImageUrl])
 
     const clientId = hotelImage.client_id
 
@@ -123,17 +143,22 @@ function HotelImageCard({
                     />
 
             </div>
-
             {/* ファイル情報 */}
             <div className="mb-4 break-all
                             text-xs text-gray-500">
 
-                <p>{hotelImage.image.name}</p>
+                {hotelImage.kind === 'existing' ? (
+                    <p>登録済み画像</p>
+                ) : (
+                    <>
+                        <p>{hotelImage.image.name}</p>
 
-                <p>
-                    {(hotelImage.image.size / 1024).toFixed(1)}
-                    {' KB'}
-                </p>
+                        <p>
+                            {(hotelImage.image.size / 1024).toFixed(1)}
+                            {' KB'}
+                        </p>
+                    </>
+                )}
 
             </div>
 
