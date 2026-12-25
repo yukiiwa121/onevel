@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ENV_FILE="$ROOT_DIR/.env.production"
+ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env.production}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-onevel}"
 COMPOSE=(docker compose --project-name "$COMPOSE_PROJECT" --file "$ROOT_DIR/compose.production.yml" --env-file "$ENV_FILE")
 
@@ -40,7 +40,8 @@ DATABASES=(
 
 cd "$ROOT_DIR"
 EXISTING_DATABASES="$("${COMPOSE[@]}" exec -T db sh -c \
-  'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --tuples-only --no-align --command "SELECT datname FROM pg_database"')"
+  'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --tuples-only --no-align --command "SELECT datname FROM pg_database"' \
+  </dev/null)"
 for database in "${DATABASES[@]}"; do
   if ! grep -Fxq "$database" <<< "$EXISTING_DATABASES"; then
     echo "Skipping database ${database} because it does not exist."
@@ -51,7 +52,7 @@ for database in "${DATABASES[@]}"; do
   echo "Backing up database ${database} to s3://${BACKUP_BUCKET}/${object_key}"
   "${COMPOSE[@]}" exec -T db sh -c \
     'exec pg_dump --format=custom --no-owner --username="$POSTGRES_USER" --dbname="$1"' \
-    sh "$database" |
+    sh "$database" </dev/null |
     aws s3 cp - "s3://${BACKUP_BUCKET}/${object_key}" \
       --region "$AWS_REGION" \
       --sse AES256

@@ -18,7 +18,26 @@ On EC2, copy `.env.production.example` to `.env.production`, set permissions to 
 
 Generate `SECRET_KEY_BASE` once with `bin/rails secret`, store it only in `.env.production`, and preserve it across deploys. The password in `DATABASE_URL` must be URL-encoded and match `POSTGRES_PASSWORD`. `APP_HOST` is the domain without a scheme. Set distinct private image and backup buckets in `ap-northeast-1`. The app uses the EC2 instance role, not static AWS keys.
 
-Scope image access to the image bucket's object ARN for `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`. Scope backup access to `s3:PutObject`, `s3:GetObject`, `s3:AbortMultipartUpload` and `s3:ListMultipartUploadParts` on only the `onevel/*` object prefix of the backup bucket. Do not grant bucket administration, `s3:DeleteObject` or `s3:DeleteObjectVersion` on the backup bucket, or access to other buckets. Block public access on both buckets.
+Scope image access to the image bucket's object ARN for `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`. For the backup bucket, grant the EC2 role only `s3:PutObject`, `s3:AbortMultipartUpload` and `s3:ListMultipartUploadParts` on `arn:aws:s3:::<backup-bucket>/onevel/*`. If the AWS CLI multipart uploader requires listing multipart uploads, grant `s3:ListBucketMultipartUploads` on the bucket ARN with an `s3:prefix` condition limited to `onevel/*`. Do not grant `s3:GetObject`, `s3:GetObjectVersion`, `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:BypassGovernanceRetention`, `s3:PutObjectRetention`, `s3:PutLifecycleConfiguration`, version listing, or any bucket configuration/admin action to the EC2 role. Block public access on both buckets. Rails does not need the backup bucket name in its container environment.
+
+The EC2 host backup process and Rails still share the same instance role. Removing backup reads means Rails cannot read stored dumps, but a compromised Rails process can still upload arbitrary data under `onevel/*`, consume storage, or interfere with future backup objects. Unique UTC timestamp/database keys, Governance retention, restrictive bucket policies and no delete/bypass/configuration permissions limit but do not eliminate this residual write risk. The subnet firewall only narrows which container can obtain the shared role; it does not distinguish host backup commands from Rails using that role. A separate backup host/service or credential broker is a future isolation improvement, not part of this MVP.
+
+Human recovery access is separate from the EC2 role. The ordinary operator recovery role should have `s3:ListBucketVersions` limited to the backup bucket and `s3:GetObjectVersion` limited to `onevel/*`; it needs no delete or Governance bypass rights. Reserve `s3:BypassGovernanceRetention`, `s3:PutObjectRetention` and `s3:DeleteObjectVersion` for a separate, MFA-protected break-glass role with approval and CloudTrail review.
+
+## Backup bucket retention and AWS Budget
+
+When creating the backup bucket, enable versioning and S3 Object Lock, and set a default **Governance** retention of 30 days. Object Lock cannot be disabled later and versioning cannot be suspended on an Object Lock bucket. Apply these Lifecycle rules only to prefix `onevel/`:
+
+1. Current-version expiration at day 35. In a versioned bucket this creates a delete marker; it does not permanently delete that current version.
+2. Noncurrent-version expiration 7 days after a version becomes noncurrent. This is at least 42 days after a fresh current backup if it became noncurrent due to the day-35 expiration. Object Lock prevents Lifecycle from deleting the version before its 30-day Governance retention ends. If a version is overwritten earlier, its noncurrent timer still cannot override the remaining Object Lock retention.
+3. Expired-object-delete-marker cleanup in a separate rule. S3 removes a marker only after no retained object versions remain.
+4. Abort incomplete multipart uploads after 7 days.
+
+Lifecycle actions run asynchronously and are not an exact deletion deadline. The 35-day current expiration and 7-day noncurrent delay provide margin past the 30-day retention; validate this behavior with test objects after AWS setup. Do not add a rule that expires all versions or delete markers regardless of retained versions. Lifecycle rules can apply to existing objects as soon as installed.
+
+For normal recovery, use the human recovery role to list versions under `onevel/`, select the required key and VersionId, download that version to a private local directory, calculate SHA-256, then securely transfer the dump and checksum to EC2. Restore with the script below; it does not use AWS credentials. For emergency early removal, use the separately controlled break-glass role to explicitly bypass Governance for the required version, record approval and review CloudTrail. The EC2 instance role must never have bypass rights. To retire the bucket normally, wait until retention has elapsed, list every version and delete marker, remove all versions under the approved operator role, then delete the empty bucket. Do not suspend versioning or remove Object Lock as a shortcut.
+
+Create a monthly AWS Cost Budget for **USD $60** with email notifications at actual cost 50% ($30), 80% ($48), 100% ($60), and forecasted cost 100%. Budgets reporting is delayed and the budget is an alert, not a hard cap: it does not stop or suspend billable resources when a threshold is crossed. Check Cost Explorer and active resources when alerts arrive.
 
 The Rails container's AWS SDK uses the EC2 instance profile credential provider through IMDSv2; no AWS key variables are required in Compose. Require IMDSv2 (`HttpTokens=required`), keep the IPv6 metadata endpoint disabled, and use response hop limit `2` for the Docker bridge. Compose now puts Rails/Nginx on an internal frontend network, Rails/PostgreSQL on an internal database network, Rails alone on an egress network with fixed IP `172.30.240.10`, and Certbot on a separate egress network. These networks use `172.30.240.0/21`; confirm that range does not overlap the VPC, host routes, or existing Docker networks before deployment. If it does, change all four Compose subnets, the Rails IP and the matching nftables rule together.
 
@@ -42,8 +61,6 @@ sudo nft list table inet onevel_imds
 Verify the host can obtain an IMDSv2 token without printing it, Rails returns HTTP `200` from the role-name metadata endpoint, and Nginx/PostgreSQL/Certbot cannot connect to `169.254.169.254`. Repeat these checks after Docker restart and EC2 reboot before starting production services.
 
 Validate without printing a token or credential document: on the host and Rails container, make an IMDSv2 token request into a shell variable, request only `/latest/meta-data/iam/security-credentials/` with that token, discard the response body and report only the HTTP status. Expect `200` from host and Rails. From Nginx, PostgreSQL and Certbot, make the same bounded request and expect a timeout/denial; never request or display `/security-credentials/<role-name>`. Also run a read-only `HeadObject` for a known image test key using the Rails SDK and print only success/failure. Recheck after Docker restart and EC2 reboot.
-
-**Backup permission limitation:** the host backup script and Rails SDK use the same EC2 instance profile. Any S3 backup permissions granted to that role are consequently usable from Rails while Rails can reach IMDS; a bucket policy cannot distinguish the two processes sharing the same role session. For the MVP, reduce impact by denying the instance role all backup-object deletion/version deletion, enabling backup-bucket versioning, and setting a 30-day S3 Object Lock default retention in Compliance mode with a matching lifecycle policy. Keep bucket administration and retention changes out of the instance role. This protects retained versions from deletion/overwrite during retention but does **not** prevent Rails from reading backups or uploading a new version. If that residual access is unacceptable, stop before deployment and design a separate host-only backup credential boundary (for example, a separately reviewed credential broker or backup host); do not claim the shared-role design isolates backup permissions.
 
 The Docker build excludes local env files, master keys, credentials keys and developer storage. Only the encrypted `config/credentials.yml.enc` is tracked; its contents are not required by current application code.
 
@@ -111,15 +128,49 @@ The backup timer runs daily at 03:00 UTC and the certificate-renewal check at 04
 
 The primary Rails database uses `DATABASE_URL`. The cache, queue and cable databases are `app_production_cache`, `app_production_queue` and `app_production_cable`, with schemas in `db/cache_schema.rb`, `db/queue_schema.rb` and `db/cable_schema.rb`. Their required `CACHE_DATABASE_URL`, `QUEUE_DATABASE_URL` and `CABLE_DATABASE_URL` connection strings initially target the same PostgreSQL service, and Rails' database preparation initializes them. They can later point to separate database hosts. Keep all four connection URLs synchronized with PostgreSQL credentials; URL-encode special characters in passwords.
 
-Install AWS CLI v2 on EC2 and use the instance role. `deploy/scripts/backup.sh` creates custom-format dumps of the primary and any existing Solid databases, uploads them under `s3://$AWS_BACKUP_BUCKET/onevel/<UTC timestamp>/`, and exits nonzero on failure. Alert on service failures. Configure the private backup bucket with Block Public Access, encryption and a reviewed 30-day expiration lifecycle rule; the script does not create AWS resources.
+Install AWS CLI v2 on EC2 and use the instance role. `deploy/scripts/backup.sh` creates custom-format dumps of the primary and any existing Solid databases, uploads them under `s3://$AWS_BACKUP_BUCKET/onevel/<UTC timestamp>/`, and exits nonzero on failure. The role needs upload/multipart permissions only; it cannot read the resulting objects. Configure the private backup bucket with Block Public Access, encryption, versioning, Governance Object Lock and the Lifecycle rules above. The script does not create AWS resources.
 
-Restore syntax:
+### Restoring one database from a selected S3 version
+
+The EC2 role cannot read backup objects. On the operator workstation, use the separate human recovery role to identify and download a specific version. Keep command tracing off and use a private directory:
 
 ```sh
-deploy/scripts/restore.sh s3://bucket/key.dump target_database
+umask 077
+mkdir -m 700 -p "$HOME/onevel-recovery"
+aws s3api list-object-versions \
+  --bucket "$BACKUP_BUCKET" \
+  --prefix onevel/ \
+  --query 'Versions[].{Key:Key,VersionId:VersionId,LastModified:LastModified,Size:Size}' \
+  --output table
+aws s3api get-object \
+  --bucket "$BACKUP_BUCKET" \
+  --key "$OBJECT_KEY" \
+  --version-id "$VERSION_ID" \
+  "$HOME/onevel-recovery/selected.dump" >/dev/null
+sha256sum "$HOME/onevel-recovery/selected.dump" \
+  > "$HOME/onevel-recovery/selected.dump.sha256"
+scp "$HOME/onevel-recovery/selected.dump" \
+  "$HOME/onevel-recovery/selected.dump.sha256" \
+  ec2-user@"$APP_HOST":/var/tmp/
 ```
 
-The script requires the Rails web/Puma service (including its Solid Queue worker) to be stopped, then requires typing the exact target database name and replaces rows in that database. Never restore into production without separate approval and a verified pre-restore backup. Test restores only in an independent Compose project with its own PostgreSQL volume. After an approved production restore, start the web service again and verify `/up`, login and representative records.
+On EC2, stop the Rails web/Puma service; this also stops the Solid Queue worker. Leave PostgreSQL running. Verify the transferred checksum, select the exact target from the primary and three Solid databases, then run:
+
+```sh
+cd /opt/onevel
+sha256sum --check /var/tmp/selected.dump.sha256
+EXPECTED_SHA256="$(cut -d ' ' -f 1 /var/tmp/selected.dump.sha256)"
+deploy/scripts/restore.sh \
+  /var/tmp/selected.dump \
+  onevel_production \
+  "$EXPECTED_SHA256"
+```
+
+Use the target database actually configured in `.env.production` instead of `onevel_production` if it differs; the other allowed targets are `app_production_cache`, `app_production_queue` and `app_production_cable`. The script rejects non-configured targets, requires the target database to exist, verifies the expected SHA-256, asks PostgreSQL `pg_restore --list` to validate the custom-format archive, and refuses to proceed while Rails/Puma/Queue is running. It creates a mode-600 working copy under a mode-700 temporary directory and removes that copy on exit.
+
+The script first asks for `BACKUP`, then uploads a fresh pre-restore backup of every existing configured database. If any dump or upload fails, restoration stops. Only after backup success does it ask for the exact target database name; `pg_restore` then replaces objects only in that selected database. The archive's embedded source database name must also match the selected target. Restore each additional DB separately with its corresponding dump and explicit target. Never restore to production without approval and a verified pre-restore backup. After each restore, verify representative records; after the full set, start the web service and check `/up`, login and Solid Queue health.
+
+`pg_restore --list` checks that the file is a readable PostgreSQL archive and that its embedded source database name matches the selected target; the supplied SHA-256 checks transfer integrity against the operator-computed value. After verifying the restored data and application, securely remove `/var/tmp/selected.dump` and its checksum on EC2 and the operator workstation copy. Do not retain dumps in the repository or ordinary home directories.
 
 ## Operations
 
