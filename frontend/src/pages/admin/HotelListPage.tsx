@@ -43,7 +43,7 @@ function HotelListPage() {
     const [keyword, setKeyword] = useState('')
 
     const [published, setPublished] = useState<'' | 'true' | 'false' >('')
-    
+
     // APIに送信する検索条件
     const [searchParams, setSearchParams] =
         useState<HotelListParams>({ page: 1 })
