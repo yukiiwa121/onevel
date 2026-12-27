@@ -1,3 +1,5 @@
+import { getSafeExternalUrl } from '../../../utils/externalUrl'
+
 type DetailExternalLinkProps = {
     url: string | null
 }
@@ -9,25 +11,15 @@ function DetailExternalLink({
         return <span>未登録</span>
     }
 
-    let parsedUrl: URL
+    const safeUrl = getSafeExternalUrl(url)
 
-    try {
-        parsedUrl = new URL(url)
-    } catch {
-        return <span className="break-all">{url}</span>
-    }
-
-    if (
-        !['http:', 'https:'].includes(parsedUrl.protocol) ||
-        parsedUrl.username ||
-        parsedUrl.password
-    ) {
+    if (!safeUrl) {
         return <span className="break-all">{url}</span>
     }
 
     return (
         <a
-            href={parsedUrl.href}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="break-all text-green-700 hover:underline"

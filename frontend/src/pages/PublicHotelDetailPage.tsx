@@ -11,6 +11,7 @@ import FacilitiesSection from '../components/hotels/detail/FacilitiesSection'
 import BasicInfoFaqSection from '../components/hotels/detail/BasicInfoFaqSection'
 import HotelImageGallery from '../components/hotels/detail/HotelImageGallery'
 import { orderHotelImages } from '../utils/hotelImageOrder'
+import HotelReservationButton from '../components/hotels/detail/HotelReservationButton'
 
 function PublicHotelDetailPage() {
     // URLから宿IDを取得
@@ -107,7 +108,8 @@ function PublicHotelDetailPage() {
         <div className="min-h-screen bg-green-50">
             <Header />
 
-            <main className="mx-auto max-w-7xl px-6 py-12">
+            <main className="mx-auto w-full max-w-7xl px-4 pt-6 pb-28
+                             sm:px-6 sm:pt-10 lg:px-8 lg:pt-12">
                 {/* 宿一覧へ戻る */}
                 <Link
                     to={hotelListPath}
@@ -154,9 +156,9 @@ function PublicHotelDetailPage() {
                     ) : (
                         <div className="space-y-6">
                             {/* 宿の基本情報 */}
-                            <section className="rounded-xl bg-white p-6 shadow-sm">
+                            <section className="rounded-xl bg-white p-4 shadow-sm sm:p-6">
                                 {/* 宿名 */}
-                                <h1 className="text-3xl font-bold text-green-800">
+                                <h1 className="break-words text-2xl font-bold text-green-800 sm:text-3xl">
                                     {hotel.name}
                                 </h1>
 
@@ -188,7 +190,7 @@ function PublicHotelDetailPage() {
                             {/* 固定タブ */}
                             <HotelDetailTabs />
 
-                            {/* 魅力・体験 */}
+                            {/* 宿の紹介・体験 */}
                             <ExperienceSection
                                 hotel={hotel}
                                 selectedExperienceSlugs={selectedExperienceSlugs}
@@ -205,6 +207,11 @@ function PublicHotelDetailPage() {
 
                             {/* 基本情報とFAQ */}
                             <BasicInfoFaqSection hotel={hotel} />
+
+                            {/* 固定予約ボタン */}
+                            <HotelReservationButton
+                                reservationUrl={hotel.reservation_url}
+                            />
                         
                         </div>
                     )}
