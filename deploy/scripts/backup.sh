@@ -55,7 +55,8 @@ for database in "${DATABASES[@]}"; do
     sh "$database" </dev/null |
     aws s3 cp - "s3://${BACKUP_BUCKET}/${object_key}" \
       --region "$AWS_REGION" \
-      --sse AES256
+      --sse AES256 \
+      --checksum-algorithm SHA256
 done
 
 echo "All configured PostgreSQL databases were uploaded."
