@@ -9,6 +9,8 @@ import DogConditionsSection from '../components/hotels/detail/DogConditionsSecti
 import RoomPriceSection from '../components/hotels/detail/RoomPriceSection'
 import FacilitiesSection from '../components/hotels/detail/FacilitiesSection'
 import BasicInfoFaqSection from '../components/hotels/detail/BasicInfoFaqSection'
+import HotelImageGallery from '../components/hotels/detail/HotelImageGallery'
+import { orderHotelImages } from '../utils/hotelImageOrder'
 
 function PublicHotelDetailPage() {
     // URLから宿IDを取得
@@ -92,6 +94,15 @@ function PublicHotelDetailPage() {
         }
     }, [hotelId, retryCount])
 
+    // 検索カテゴリーに応じた画像の表示順
+    const orderedImages = hotel
+        ? orderHotelImages(
+            hotel.hotel_images,
+            hotel.hotel_experiences,
+            selectedExperienceSlugs,
+        )
+        : []
+
     return (
         <div className="min-h-screen bg-green-50">
             <Header />
@@ -167,6 +178,13 @@ function PublicHotelDetailPage() {
                                     ))}
                                 </div>
                             </section>
+
+                            {/* 宿の画像ギャラリー */}
+                            <HotelImageGallery
+                                key={`${hotel.id}:${selectedExperienceSlugs.join(',')}`}
+                                images={orderedImages}
+                                hotelName={hotel.name}
+                            />
                             {/* 固定タブ */}
                             <HotelDetailTabs />
 

@@ -1,4 +1,7 @@
 import DetailSection from './DetailSection'
+import { useState } from 'react'
+import HotelImageModal from './HotelImageModal'
+import type { HotelImageDetail } from '../../../types/hotel'
 import type { PublicHotelDetail } from '../../../types/hotel'
 
 type ExperienceSectionProps = {
@@ -10,6 +13,15 @@ function ExperienceSection({
     hotel,
     selectedExperienceSlugs,
 }: ExperienceSectionProps) {
+
+    // 拡大表示する画像の管理
+    const [selectedImage, setSelectedImage] =
+        useState<{
+            image: HotelImageDetail
+            imageNumber: number
+            imageCount: number
+        } | null>(null)
+
     return (
         <DetailSection
             id="experience"
@@ -48,7 +60,17 @@ function ExperienceSection({
                                     selectedExperienceSlugs.includes(
                                         experience.slug,
                                     )
-
+                                // 体験カテゴリーに関連する画像を取得
+                                const experienceImages = hotel.hotel_images
+                                    .filter(
+                                        (image) =>
+                                            image.experience_id === experience.experience_id,
+                                    )
+                                    .sort(
+                                        (a, b) =>
+                                            a.sort_order - b.sort_order ||
+                                            a.id - b.id,
+                                    )
                                 return (
                                     <div
                                         key={experience.experience_id}
@@ -75,6 +97,53 @@ function ExperienceSection({
                                             )}
                                         </div>
 
+                                        {/* 体験カテゴリーに関連する画像 */}
+                                        {experienceImages.length > 0 && (
+                                            <div className="mt-4 grid grid-cols-1
+                                                            gap-3 sm:grid-cols-2
+                                                            lg:grid-cols-3">
+                                                {experienceImages.map((image, index) => (
+                                                    <div key={image.id} className="min-w-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setSelectedImage({
+                                                                    image,
+                                                                    imageNumber: index + 1,
+                                                                    imageCount: experienceImages.length,
+                                                                })
+                                                            }
+                                                            aria-label={
+                                                                `${experience.name}の画像 ${index + 1}を拡大表示`
+                                                            }
+                                                            className="block w-full cursor-zoom-in
+                                                                    overflow-hidden rounded-lg
+                                                                    bg-gray-100"
+                                                        >
+                                                            <img
+                                                                src={image.image_url}
+                                                                alt={
+                                                                    image.caption?.trim() ||
+                                                                    `${experience.name}の画像 ${index + 1}`
+                                                                }
+                                                                loading="lazy"
+                                                                className="aspect-video w-full
+                                                                        object-cover"
+                                                            />
+                                                        </button>
+
+                                                        {image.caption?.trim() && (
+                                                            <p className="mt-2 whitespace-pre-wrap
+                                                                        break-words text-sm
+                                                                        text-gray-600">
+                                                                {image.caption}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
                                         <p className="whitespace-pre-wrap
                                                       break-words text-sm
                                                       leading-relaxed
@@ -88,6 +157,16 @@ function ExperienceSection({
                     )}
                 </div>
             </div>
+            {/* 体験画像の拡大表示 */}
+            {selectedImage && (
+                <HotelImageModal
+                    image={selectedImage.image}
+                    hotelName={hotel.name}
+                    imageNumber={selectedImage.imageNumber}
+                    imageCount={selectedImage.imageCount}
+                    onClose={() => setSelectedImage(null)}
+                />
+            )}
         </DetailSection>
     )
 }
