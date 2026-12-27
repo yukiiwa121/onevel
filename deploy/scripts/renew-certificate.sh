@@ -12,6 +12,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
 fi
 
 cd "$ROOT_DIR"
-"${COMPOSE[@]}" run --rm certbot renew --webroot --webroot-path /var/www/certbot
+"${COMPOSE[@]}" run --rm certbot renew \
+  --webroot \
+  --webroot-path /var/www/certbot
 "${COMPOSE[@]}" restart nginx
 "${COMPOSE[@]}" exec -T nginx nginx -t

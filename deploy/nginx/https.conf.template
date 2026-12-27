@@ -1,12 +1,40 @@
 server {
+    listen 443 ssl default_server;
+    server_name "";
+
+    ssl_reject_handshake on;
+
+    return 444;
+}
+
+server {
+    listen 443 ssl;
+    server_name www.onevel.jp;
+
+    ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != www.onevel.jp) {
+        return 444;
+    }
+
+    return 301 https://onevel.jp$request_uri;
+}
+
+server {
     listen 443 ssl;
     http2 on;
-    server_name ${APP_HOST};
+    server_name onevel.jp;
     client_max_body_size 55m;
 
     ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != onevel.jp) {
+        return 444;
+    }
 
     root /usr/share/nginx/html;
     index index.html;
