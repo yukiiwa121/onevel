@@ -2,6 +2,7 @@ import './App.css'
 import { Routes, Route, Navigate } from 'react-router'
 import HomePage from './pages/HomePage'
 import SearchResultsPage from './pages/SearchResultsPage'
+import PublicHotelDetailPage from './pages/PublicHotelDetailPage'
 import LoginPage from './pages/LoginPage'
 import AdminRoute from './components/auth/AdminRoute'
 import ForbiddenPage from './pages/ForbiddenPage'
@@ -17,6 +18,7 @@ function App() {
       {/* 共通ルート */}
       <Route path="/" element={<HomePage />} />
       <Route path="/hotels" element={<SearchResultsPage />} />
+      <Route path="/hotels/:id" element={<PublicHotelDetailPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forbidden" element={<ForbiddenPage />} />
 
