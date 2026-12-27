@@ -2,9 +2,11 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-ENV_FILE="$ROOT_DIR/.env.production"
+ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env.production}"
+DEPLOY_STATE_FILE="${DEPLOY_STATE_FILE:-$ROOT_DIR/.deploy-state}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-onevel}"
 COMPOSE=(docker compose --project-name "$COMPOSE_PROJECT" --file "$ROOT_DIR/compose.production.yml" --env-file "$ENV_FILE")
+source "$ROOT_DIR/deploy/scripts/release-state.sh"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Missing .env.production. Copy .env.production.example and configure it first." >&2
@@ -19,14 +21,43 @@ fi
 APP_HOST="$(sed -n 's/^APP_HOST=//p' "$ENV_FILE")"
 LETSENCRYPT_EMAIL="$(sed -n 's/^LETSENCRYPT_EMAIL=//p' "$ENV_FILE")"
 
-if [[ -z "$APP_HOST" || -z "$LETSENCRYPT_EMAIL" ]]; then
-  echo "APP_HOST and LETSENCRYPT_EMAIL must be configured." >&2
+if [[ "$APP_HOST" != "onevel.jp" || -z "$LETSENCRYPT_EMAIL" ]]; then
+  echo "APP_HOST must be onevel.jp and LETSENCRYPT_EMAIL must be configured." >&2
   exit 1
 fi
 
 cd "$ROOT_DIR"
+if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+  echo "Refusing deployment from a dirty worktree." >&2
+  exit 1
+fi
+
+DEPLOY_SHA="$(git rev-parse --verify HEAD)"
+if ! release_is_valid_sha "$DEPLOY_SHA"; then
+  echo "Could not determine a full commit SHA for this deployment." >&2
+  exit 1
+fi
+export DEPLOY_SHA
+export COMPOSE_PARALLEL_LIMIT=1
+
+release_read_state "$DEPLOY_STATE_FILE"
+release_detect_running "$COMPOSE_PROJECT" "$CURRENT_RELEASE"
+if [[ -n "$CURRENT_RELEASE" ]]; then
+  release_require_images "$CURRENT_RELEASE"
+fi
+
 "${COMPOSE[@]}" config --quiet
-"${COMPOSE[@]}" build
+
+for service in web nginx; do
+  image="onevel/$service:$DEPLOY_SHA"
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "Building $image"
+    "${COMPOSE[@]}" build "$service"
+  else
+    echo "Using existing image $image"
+  fi
+done
+
 "${COMPOSE[@]}" up -d db
 DATABASES=(
   "$(sed -n 's/^POSTGRES_DB=//p' "$ENV_FILE" | head -n 1)"
@@ -57,14 +88,19 @@ fi
 "${COMPOSE[@]}" run --rm web bundle exec rails db:prepare
 "${COMPOSE[@]}" up -d web nginx
 "${COMPOSE[@]}" run --rm certbot certonly \
-  --keep-until-expiring \
   --webroot \
   --webroot-path /var/www/certbot \
+  --cert-name "$APP_HOST" \
+  --expand \
   --domain "$APP_HOST" \
+  --domain "www.$APP_HOST" \
   --email "$LETSENCRYPT_EMAIL" \
   --agree-tos \
   --non-interactive
 "${COMPOSE[@]}" restart nginx
 "${COMPOSE[@]}" exec -T nginx nginx -t
 
-echo "Deployment containers are up. Verify https://${APP_HOST}/ and https://${APP_HOST}/up."
+release_check_public_routes "$APP_HOST"
+release_write_state "$DEPLOY_STATE_FILE" "$DEPLOY_SHA" "$CURRENT_RELEASE"
+
+echo "Deployment succeeded for commit $DEPLOY_SHA."

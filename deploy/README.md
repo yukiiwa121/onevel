@@ -7,10 +7,14 @@ The production Compose stack contains Nginx, Rails/Puma and one PostgreSQL 17 se
 Use the isolated Compose project and do not operate the developer project:
 
 ```sh
-docker compose --project-name onevel-deploy --file compose.production.yml --env-file .env.production.example config
+DEPLOY_SHA=local APP_HOST=onevel.jp LETSENCRYPT_EMAIL=ops@example.com \
+  docker compose --project-name onevel-deploy --file compose.production.yml \
+  --env-file .env.production.example config --quiet
 ```
 
 Compose scopes named volumes and its network by project. The database port is not published. Use HTTP `8080` and HTTPS `8443` for local tests, and `80`/`443` on EC2. Avoid `down -v`, `docker volume prune` and `docker system prune`.
+
+`APP_HOST` is the canonical `onevel.jp`; `www.onevel.jp` must redirect to it. The two application images are tagged `onevel/web:<full-commit-sha>` and `onevel/nginx:<full-commit-sha>` using `DEPLOY_SHA`.
 
 ## Secrets and production environment
 
@@ -18,7 +22,31 @@ On EC2, copy `.env.production.example` to `.env.production`, set permissions to 
 
 Generate `SECRET_KEY_BASE` once with `bin/rails secret`, store it only in `.env.production`, and preserve it across deploys. The password in `DATABASE_URL` must be URL-encoded and match `POSTGRES_PASSWORD`. `APP_HOST` is the domain without a scheme. Set distinct private image and backup buckets in `ap-northeast-1`. The app uses the EC2 instance role, not static AWS keys.
 
-Scope image access to the image bucket's object ARN for `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`. For the backup bucket, grant the EC2 role only `s3:PutObject`, `s3:AbortMultipartUpload` and `s3:ListMultipartUploadParts` on `arn:aws:s3:::<backup-bucket>/onevel/*`. If the AWS CLI multipart uploader requires listing multipart uploads, grant `s3:ListBucketMultipartUploads` on the bucket ARN with an `s3:prefix` condition limited to `onevel/*`. Do not grant `s3:GetObject`, `s3:GetObjectVersion`, `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:BypassGovernanceRetention`, `s3:PutObjectRetention`, `s3:PutLifecycleConfiguration`, version listing, or any bucket configuration/admin action to the EC2 role. Block public access on both buckets. Rails does not need the backup bucket name in its container environment.
+Scope image access to the image bucket's object ARN for `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`. For the backup bucket, `backup.sh` uses `aws s3 cp - s3://...` (standard input). The AWS CLI transfer manager performs PutObject or the CreateMultipartUpload/UploadPart/CompleteMultipartUpload sequence; these write operations are authorized by `s3:PutObject`. It aborts a failed multipart transfer using `s3:AbortMultipartUpload`. Its ordinary one-shot upload does not list uploaded parts or enumerate incomplete uploads, so do not grant `s3:ListMultipartUploadParts` or `s3:ListBucketMultipartUploads`. Those actions are needed only if a future workflow explicitly calls ListParts or ListMultipartUploads (for example, custom resume or operator cleanup).
+
+The minimal backup object policy is:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::<backup-bucket>/onevel/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:AbortMultipartUpload",
+      "Resource": "arn:aws:s3:::<backup-bucket>/onevel/*"
+    }
+  ]
+}
+```
+
+`backup.sh` supplies `--checksum-algorithm SHA256`, which makes the AWS CLI send the checksum-algorithm header required for uploads to a bucket with default Object Lock retention. It is compatible with the CLI's standard-input S3 transfer; multipart upload selection is automatic. The configured Governance retention is inherited by the uploaded version. Do not add read, delete, retention-management, or Governance-bypass permissions to the EC2 role. `s3:PutObject` is sufficient for upload under the bucket's existing default retention; do not grant `s3:PutObjectRetention` unless a request explicitly sets per-object retention (this script does not).
+
+The EC2 image policy remains scoped to the image bucket's object ARN. Block public access on both buckets. Rails does not need the backup bucket name in its container environment.
 
 The EC2 host backup process and Rails still share the same instance role. Removing backup reads means Rails cannot read stored dumps, but a compromised Rails process can still upload arbitrary data under `onevel/*`, consume storage, or interfere with future backup objects. Unique UTC timestamp/database keys, Governance retention, restrictive bucket policies and no delete/bypass/configuration permissions limit but do not eliminate this residual write risk. The subnet firewall only narrows which container can obtain the shared role; it does not distinguish host backup commands from Rails using that role. A separate backup host/service or credential broker is a future isolation improvement, not part of this MVP.
 
@@ -94,18 +122,64 @@ Before resource creation, use the IAM Policy Simulator in the console for the se
 
 ## First deployment and updates
 
-AWS resource creation/configuration requires separate approval. Before deployment, confirm that EC2, its instance role, security group, Elastic IP, S3 buckets and DNS are ready. Route 53 must resolve `APP_HOST` to the Elastic IP, and ports 80/443 must be reachable for the ACME HTTP challenge.
+AWS resource creation/configuration and every production deployment require separate approval. Before deployment, confirm that EC2, its instance role, security group, Elastic IP, S3 buckets and DNS are ready. Route 53 and the `.jp` parent delegation must resolve both `onevel.jp` and `www.onevel.jp` to the approved endpoint; ports 80/443 must be reachable for the ACME HTTP challenge. Confirm the backup role has the minimal upload policy above.
 
-On the EC2 host:
+Retrieve the reviewed commit over HTTPS, pin the checkout to the approved full SHA, then prepare the production environment on EC2:
 
 ```sh
+git clone --filter=blob:none --branch main --single-branch \
+  https://github.com/yukiiwa121/onevel.git /opt/onevel
+cd /opt/onevel
+git fetch --filter=blob:none origin main
+git merge-base --is-ancestor <approved-commit-sha> origin/main
+git checkout --detach <approved-commit-sha>
+test "$(git rev-parse HEAD)" = "<approved-commit-sha>"
+
 cp .env.production.example .env.production
 chmod 600 .env.production
 # Edit .env.production without printing its values.
-deploy/scripts/deploy.sh
 ```
 
-The script validates Compose, builds the images and starts PostgreSQL. Before `rails db:prepare`, it checks all four configured databases for existing public tables; if any are present, it completes an S3 backup of every configured database that exists. A backup failure stops deployment before migration. The backup script skips only databases that have not yet been created. The deploy script then starts Rails and Nginx, obtains the initial Let's Encrypt certificate, and verifies the Nginx configuration. Do not execute it until the approved production inputs and AWS CLI/instance-role access are ready. `db:prepare` does not drop/reset existing databases. Initial seed data comprises only prefectures, experiences and dog breeds; existing rows with the same keys are updated to the checked-in master values. Seeds do not create or update hotels, users or administrator accounts.
+### Build and deploy
+
+The script verifies a clean Git worktree, derives the full current commit SHA, validates Compose, and builds the `web` and `nginx` services **sequentially** with `COMPOSE_PARALLEL_LIMIT=1`. Compose image names include the SHA. The production Dockerfile's shared `frontend-build` stage is cached by BuildKit and reused when building the second target; do not use `--no-cache` for routine deploys. Existing SHA-tagged images are not rebuilt.
+
+Both image builds must succeed before the script starts or updates PostgreSQL. Any build failure exits immediately; no DB startup, backup, migration or application-container replacement follows. Before `rails db:prepare`, the script checks all four configured databases for existing public tables; if any are present, it completes an S3 backup of every configured database that exists. A backup failure stops deployment before migration. The backup script skips only databases that have not yet been created. Then `db:prepare` runs and web/Nginx start. Certbot obtains or expands the `onevel.jp` certificate to include both `onevel.jp` and `www.onevel.jp`, through the HTTP-01 webroot challenge. Nginx is restarted and tested, external HTTPS health and all three canonical redirects are checked, and only then is `.deploy-state` atomically advanced.
+
+Run the deployment only with explicit approval:
+
+```sh
+cd /opt/onevel
+COMPOSE_PARALLEL_LIMIT=1 deploy/scripts/deploy.sh
+```
+
+The script needs a public HTTPS route for final validation. Do not proceed if DNS, the certificate, external health, redirects, database readiness, backup, or any build fails. `db:prepare` does not drop/reset existing databases. Initial seeds comprise prefectures, experiences and dog breeds; records with the same keys are updated to the checked-in master values. Seeds do not create or update hotels, users or administrator accounts.
+
+On the 2 GiB RAM EC2, monitor resources from another SSM session while images are building:
+
+```sh
+watch -n 5 'free -h; echo; df -h /; echo; docker system df'
+vmstat 5
+sudo journalctl -kf
+docker stats --no-stream
+```
+
+Stop if available memory collapses, Swap use grows rapidly, disk space becomes low, or the kernel reports an OOM kill. `COMPOSE_PARALLEL_LIMIT=1` limits Compose-level concurrent operations, **not BuildKit's internal per-build worker parallelism**. The existing Docker Buildx Docker-driver builder is reused; a dedicated container-driver builder is not required for sequential service builds and would consume extra disk/memory. If sequential builds still OOM, stop and seek approval for a builder configuration or off-instance build approach rather than changing EC2.
+
+### Release identification and rollback
+
+Each release's local images are `onevel/web:<full-commit-sha>` and `onevel/nginx:<full-commit-sha>`. The untracked, ignored `.deploy-state` file records the last successful (`current`) and previous successful (`previous`) SHA; it contains no secrets. The deploy script updates it only after health/redirect verification. The first deployment records no previous image and completes normally.
+
+After a successful first deploy there is no rollback target. After the next successful update, both current and immediately previous web/nginx image pairs remain available locally. To roll back after a successful release, use:
+
+```sh
+cd /opt/onevel
+deploy/scripts/rollback.sh
+```
+
+The script selects the previous SHA when current services match the recorded release. If a deploy was interrupted and containers are mixed or differ from `.deploy-state`, it restores the last successful release instead. It checks that both tagged images exist, updates only web/Nginx, runs `nginx -t` and the HTTPS health/redirect checks, then swaps release state. It does **not** rebuild images, change PostgreSQL or roll back migrations. If migrations have run, the old application may not be schema-compatible; stop writes and follow the separately approved backup/restore plan instead of assuming code rollback is safe.
+
+Retain the current and previous image pairs (two releases). Do not run `docker system prune` or `docker image prune`. To reclaim space after a release, inspect `docker image ls onevel/web onevel/nginx`, read `.deploy-state` without exposing `.env.production`, and remove only older SHA-tagged web/nginx images that are neither current nor previous and are not used by any container. Check `docker system df` and `df -h /` before and after. Leave build cache and PostgreSQL named volumes intact unless separately approved.
 
 There is no production administrator creation flow in the repository. Create the first admin only through an approved one-time Rails console operation using a securely supplied password. Never put that password in seeds, command history, source files or the environment template.
 
@@ -113,7 +187,9 @@ For routine deploys, the script backs up initialized databases before migration.
 
 ## TLS renewal and daily backups
 
-Nginx serves ACME challenges from a named shared volume. Install the supplied systemd timers after deploying to `/opt/onevel`:
+Nginx serves ACME challenges for only the two allowed hostnames from a named shared volume. HTTP requests for either hostname redirect to `https://onevel.jp` while preserving path/query; HTTPS `www` redirects to the same canonical host. Unknown HTTP hosts receive a closed connection and unknown TLS SNI is rejected. The Let's Encrypt certificate must contain both DNS names. `deploy.sh` requests both names; the renewal script renews the stored certificate and restarts/tests Nginx. No production certificate has been acquired as part of code validation.
+
+Installing backup and certificate systemd timers is a later, separately approved operation. After that approval and deployment, the supplied timer units can be installed at `/opt/onevel`:
 
 ```sh
 cd /opt/onevel
