@@ -18,7 +18,16 @@ import type {
     HotelEditFormData,
     HotelUpdateResponse,
     HotelDeleteResponse,
+    PublicHotelListItem,
+    PublicHotelListResponse,
+    PublicHotelListParams,
+    PublicHotelExperienceDetail,
+    PublicHotelDogAcceptanceDetail,
+    PublicHotelDetail,
+    PublicHotelDetailResponse,
 } from '../types/hotel'
+
+import type { Experience, DogSize } from '../types/master'
 
 export class HotelApiError extends Error {
     readonly status: number
@@ -302,6 +311,163 @@ function isHotelDeleteResponse(
         isRecord(value) &&
         typeof value.message === 'string' &&
         value.message.trim().length > 0
+    )
+}
+
+// 体験カテゴリーマスター情報を検証
+function isExperience(
+    value: unknown,
+): value is Experience {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        typeof value.name === 'string' &&
+        typeof value.slug === 'string'
+    )
+}
+
+// 犬のサイズ区分を検証
+function isDogSize(
+    value: unknown,
+): value is DogSize {
+    return (
+        value === 'small' ||
+        value === 'medium' ||
+        value === 'large' ||
+        value === 'giant'
+    )
+}
+
+// 一般閲覧者用宿一覧の宿情報を検証
+function isPublicHotelListItem(
+    value: unknown,
+): value is PublicHotelListItem {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        typeof value.name === 'string' &&
+        typeof value.prefecture_name === 'string' &&
+        typeof value.address === 'string' &&
+        isNullableString(value.description) &&
+        isNullableString(value.price_summary) &&
+        Array.isArray(value.experiences) &&
+        value.experiences.every(isExperience) &&
+        isNullableString(value.image_url)
+    )
+}
+
+// 一般閲覧者用宿一覧取得APIのレスポンスを検証
+function isPublicHotelListResponse(
+    value: unknown,
+): value is PublicHotelListResponse {
+    return (
+        isRecord(value) &&
+        Array.isArray(value.hotels) &&
+        value.hotels.every(isPublicHotelListItem) &&
+        isHotelPagination(value.pagination)
+    )
+}
+
+// 一般閲覧者用の体験カテゴリー情報を検証
+function isPublicHotelExperienceDetail(
+    value: unknown,
+): value is PublicHotelExperienceDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.experience_id) &&
+        typeof value.name === 'string' &&
+        typeof value.slug === 'string' &&
+        typeof value.description === 'string'
+    )
+}
+
+// 一般閲覧者用の犬種別受け入れ条件を検証
+function isPublicHotelDogAcceptanceDetail(
+    value: unknown,
+): value is PublicHotelDogAcceptanceDetail {
+    return (
+        isRecord(value) &&
+        isValidId(value.dog_breed_id) &&
+        typeof value.name === 'string' &&
+        isDogSize(value.size) &&
+        typeof value.accepted === 'boolean' &&
+        (
+            value.max_dogs === null ||
+            isValidId(value.max_dogs)
+        ) &&
+        isNullableString(value.weight_limit) &&
+        isNullableString(value.notes)
+    )
+}
+
+// 一般閲覧者用宿詳細情報を検証
+function isPublicHotelDetail(
+    value: unknown,
+): value is PublicHotelDetail {
+    return (
+        isRecord(value) &&
+
+        // 基本情報
+        isValidId(value.id) &&
+        typeof value.name === 'string' &&
+        isValidId(value.prefecture_id) &&
+        typeof value.prefecture_name === 'string' &&
+        typeof value.address === 'string' &&
+        isNullableString(value.description) &&
+        isNullableString(value.phone) &&
+
+        // 客室と料金
+        isNullableString(value.price_summary) &&
+        isNullableString(value.dog_additional_fee) &&
+        isNullableString(value.check_in) &&
+        isNullableString(value.check_out) &&
+
+        // 愛犬の宿泊条件
+        isNullableString(value.dog_stay_conditions) &&
+
+        // サイズ別受け入れ条件
+        typeof value.accepts_small_dogs === 'boolean' &&
+        typeof value.accepts_medium_dogs === 'boolean' &&
+        typeof value.accepts_large_dogs === 'boolean' &&
+        typeof value.accepts_giant_dogs === 'boolean' &&
+
+        // 人用設備・基本情報
+        isNullableString(value.facilities) &&
+        isNullableString(value.amenities) &&
+        isNullableString(value.parking_info) &&
+        isNullableString(value.access_info) &&
+
+        // 愛犬用設備・アメニティ
+        isNullableString(value.dog_facilities) &&
+        isNullableString(value.dog_amenities) &&
+
+        // 外部リンク
+        isNullableString(value.reservation_url) &&
+        isNullableString(value.website_url) &&
+
+        // 関連データ
+        Array.isArray(value.hotel_experiences) &&
+        value.hotel_experiences.every(
+            isPublicHotelExperienceDetail,
+        ) &&
+        Array.isArray(value.hotel_dog_acceptances) &&
+        value.hotel_dog_acceptances.every(
+            isPublicHotelDogAcceptanceDetail,
+        ) &&
+        Array.isArray(value.hotel_faqs) &&
+        value.hotel_faqs.every(isHotelFaqDetail) &&
+        Array.isArray(value.hotel_images) &&
+        value.hotel_images.every(isHotelImageDetail)
+    )
+}
+
+// 一般閲覧者用宿詳細取得APIのレスポンスを検証
+function isPublicHotelDetailResponse(
+    value: unknown,
+): value is PublicHotelDetailResponse {
+    return (
+        isRecord(value) &&
+        isPublicHotelDetail(value.hotel)
     )
 }
 
@@ -689,6 +855,163 @@ export async function deleteHotel(
         throw new Error(
             '削除結果を確認できませんでした。' +
             '再削除前に宿が削除されているか確認してください。',
+        )
+    }
+
+    return responseData
+}
+
+
+// 一般閲覧者用宿一覧の取得
+export async function getPublicHotels(
+    params: PublicHotelListParams = {},
+    signal?: AbortSignal,
+): Promise<PublicHotelListResponse> {
+
+    // 検索パラメータの組み立て
+    const searchParams = new URLSearchParams()
+
+    if (params.page !== undefined) {
+        searchParams.set(
+            'page',
+            String(params.page),
+        )
+    }
+
+    const query = searchParams.toString()
+
+    const endpoint = query
+        ? `/api/v1/hotels?${query}`
+        : '/api/v1/hotels'
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(endpoint, {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+            },
+            cache: 'no-store',
+            signal,
+        })
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        throw new Error(
+            '宿一覧の取得中に通信エラーが発生しました',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    let responseData: unknown
+
+    try {
+        responseData = await response.json()
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        responseData = null
+    }
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿一覧の取得に失敗しました'
+
+        throw new HotelApiError(
+            message,
+            response.status,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isPublicHotelListResponse(responseData)) {
+        throw new Error(
+            '宿一覧のレスポンス形式が不正です',
+        )
+    }
+
+    return responseData
+}
+
+
+// 一般閲覧者用宿詳細の取得
+export async function getPublicHotel(
+    id: number,
+    signal?: AbortSignal,
+): Promise<PublicHotelDetailResponse> {
+
+    // 宿IDの検証
+    if (!isValidId(id)) {
+        throw new Error('宿IDが不正です')
+    }
+
+    let response: Response
+
+    // API通信
+    try {
+        response = await fetch(`/api/v1/hotels/${id}`, {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+            },
+            cache: 'no-store',
+            signal,
+        })
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        throw new Error(
+            '宿詳細の取得中に通信エラーが発生しました',
+            { cause: error },
+        )
+    }
+
+    // JSONレスポンスの取得
+    let responseData: unknown
+
+    try {
+        responseData = await response.json()
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+
+        responseData = null
+    }
+
+    // HTTPエラーの処理
+    if (!response.ok) {
+        const message =
+            isRecord(responseData) &&
+            typeof responseData.error === 'string' &&
+            responseData.error.trim().length > 0
+                ? responseData.error
+                : '宿詳細の取得に失敗しました'
+
+        throw new HotelApiError(
+            message,
+            response.status,
+        )
+    }
+
+    // 成功レスポンスの検証
+    if (!isPublicHotelDetailResponse(responseData)) {
+        throw new Error(
+            '宿詳細のレスポンス形式が不正です',
         )
     }
 
