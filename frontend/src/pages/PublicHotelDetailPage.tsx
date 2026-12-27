@@ -14,9 +14,24 @@ import { orderHotelImages } from '../utils/hotelImageOrder'
 import HotelReservationButton from '../components/hotels/detail/HotelReservationButton'
 
 function PublicHotelDetailPage() {
-    // URLから宿IDを取得
+     // URLから宿IDを取得
     const { id } = useParams<{ id: string }>()
-    const hotelId = Number(id)
+
+    return (
+        <PublicHotelDetailContent
+            key={id}
+            hotelId={Number(id)}
+        />
+    )
+}
+
+type PublicHotelDetailContentProps = {
+    hotelId: number
+}
+
+function PublicHotelDetailContent({
+    hotelId,
+}: PublicHotelDetailContentProps) {
 
     // 宿一覧へ戻る際に検索条件を維持
     const { search } = useLocation()
