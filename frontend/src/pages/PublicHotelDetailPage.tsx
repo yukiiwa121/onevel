@@ -4,7 +4,11 @@ import { Link, useLocation, useParams } from 'react-router'
 import { getPublicHotel, HotelApiError } from '../api/hotels'
 import type { PublicHotelDetail } from '../types/hotel'
 import HotelDetailTabs from '../components/hotels/detail/HotelDetailTabs'
-import DetailSection from '../components/hotels/detail/DetailSection' 
+import ExperienceSection from '../components/hotels/detail/ExperienceSection'
+import DogConditionsSection from '../components/hotels/detail/DogConditionsSection'
+import RoomPriceSection from '../components/hotels/detail/RoomPriceSection'
+import FacilitiesSection from '../components/hotels/detail/FacilitiesSection'
+import BasicInfoFaqSection from '../components/hotels/detail/BasicInfoFaqSection'
 
 function PublicHotelDetailPage() {
     // URLから宿IDを取得
@@ -14,6 +18,13 @@ function PublicHotelDetailPage() {
     // 宿一覧へ戻る際に検索条件を維持
     const { search } = useLocation()
     const hotelListPath = `/hotels${search}`
+
+    // 検索時に選択された体験カテゴリーを取得
+    const selectedExperienceSlugs =
+        new URLSearchParams(search)
+            .get('experiences')
+            ?.split(',')
+            .filter(Boolean) ?? []
 
     // 宿詳細の取得状態
     const [hotel, setHotel] = useState<PublicHotelDetail | null>(null)
@@ -157,47 +168,26 @@ function PublicHotelDetailPage() {
                                 </div>
                             </section>
                             {/* 固定タブ */}
-                        <HotelDetailTabs />
+                            <HotelDetailTabs />
 
-                        {/* 宿の紹介・体験 */}
-                        <DetailSection
-                            id="experience"
-                            title="宿の紹介・体験"
-                        >
-                            <p>宿の紹介・体験情報</p>
-                        </DetailSection>
+                            {/* 魅力・体験 */}
+                            <ExperienceSection
+                                hotel={hotel}
+                                selectedExperienceSlugs={selectedExperienceSlugs}
+                            />
 
-                        {/* 愛犬条件 */}
-                        <DetailSection
-                            id="dog-conditions"
-                            title="愛犬条件"
-                        >
-                            <p>愛犬の受け入れ条件・宿泊条件</p>
-                        </DetailSection>
+                            {/* 愛犬条件 */}
+                            <DogConditionsSection hotel={hotel} />
 
-                        {/* 客室と料金 */}
-                        <DetailSection
-                            id="room-price"
-                            title="客室と料金"
-                        >
-                            <p>宿泊料金・愛犬の追加料金</p>
-                        </DetailSection>
+                            {/* 客室と料金 */}
+                            <RoomPriceSection hotel={hotel} />
 
-                        {/* 設備・アメニティ */}
-                        <DetailSection
-                            id="facilities"
-                            title="設備・アメニティ"
-                        >
-                            <p>愛犬用・人用設備とアメニティ</p>
-                        </DetailSection>
+                            {/* 設備・アメニティ */}
+                            <FacilitiesSection hotel={hotel} />
 
-                        {/* 基本情報とFAQ */}
-                        <DetailSection
-                            id="basic-info-faq"
-                            title="基本情報とFAQ"
-                        >
-                            <p>アクセス・基本情報・FAQ</p>
-                        </DetailSection>
+                            {/* 基本情報とFAQ */}
+                            <BasicInfoFaqSection hotel={hotel} />
+                        
                         </div>
                     )}
             </main>
