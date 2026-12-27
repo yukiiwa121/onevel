@@ -26,6 +26,9 @@ Rails.application.routes.draw do
        resources :experiences, only: [ :index ]
        resources :dog_breeds, only: [ :index ]
 
+        # 一般閲覧者向け
+        resources :hotels, only: [ :index, :show ]
+
         # 管理者専用
         namespace :admin do
         get "dashboard", to: "dashboard#show"
