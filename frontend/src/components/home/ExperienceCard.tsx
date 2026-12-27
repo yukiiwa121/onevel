@@ -2,6 +2,7 @@ type ExperienceCardProps = {
     name: string
     description: string
     image: string
+    hotelCount?: number
     selected: boolean
     onClick: () => void
 }
@@ -10,6 +11,7 @@ function ExperienceCard({
      name,
      description,
      image,
+     hotelCount,
      selected,
      onClick,
      }: ExperienceCardProps) {
@@ -41,6 +43,12 @@ function ExperienceCard({
          <p className="text-sm text-gray-600">
              {description}
          </p>
+
+         {hotelCount !== undefined && (
+            <p className="mt-3 text-sm font-semibold text-green-700">
+                掲載宿：{hotelCount}件
+            </p>
+         )}
 
         </div>
     </button>

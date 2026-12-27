@@ -290,6 +290,7 @@ export type PublicHotelListResponse = {
 // 一般閲覧者用宿一覧の取得条件
 export type PublicHotelListParams = {
     page?: number
+    experiences?: string[]
 }
 
 // 一般閲覧者用の体験カテゴリー情報

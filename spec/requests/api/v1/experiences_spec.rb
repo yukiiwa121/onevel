@@ -53,7 +53,8 @@ RSpec.describe "Api::V1::Experiences", type: :request do
         match(
           "id" => be_a(Integer),
           "name" => be_a(String),
-          "slug" => be_a(String)
+          "slug" => be_a(String),
+          "hotel_count" => be_a(Integer)
         )
       )
     end
@@ -67,17 +68,20 @@ RSpec.describe "Api::V1::Experiences", type: :request do
         {
           "id" => water.id,
           "name" => "プール・水遊び",
-          "slug" => "water"
+          "slug" => "water",
+          "hotel_count" => 0
         },
         {
           "id" => dog_run.id,
           "name" => "ドッグラン・アジリティ",
-          "slug" => "dog-run"
+          "slug" => "dog-run",
+          "hotel_count" => 0
         },
         {
           "id" => dining.id,
           "name" => "食事・記念日グルメ",
-          "slug" => "dining"
+          "slug" => "dining",
+          "hotel_count" => 0
         }
       ])
     end

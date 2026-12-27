@@ -878,6 +878,13 @@ export async function getPublicHotels(
         )
     }
 
+    if (params.experiences?.length) {
+        searchParams.set(
+            'experiences',
+            params.experiences.join(',')
+        )
+    }
+
     const query = searchParams.toString()
 
     const endpoint = query

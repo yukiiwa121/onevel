@@ -8,6 +8,18 @@ module Api
                     hotel_images: { image_attachment: :blob }
                 ).order(updated_at: :desc, id: :desc)
 
+                # 体験カテゴリーによる絞り込み
+                if params[:experiences].present?
+                    experience_slugs = params[:experiences].to_s.split(",")
+                        .map(&:strip).reject(&:blank?).uniq
+
+                    hotels = hotels.where(
+                        id: HotelExperience.joins(:experience)
+                            .where(experiences: { slug: experience_slugs })
+                            .select(:hotel_id)
+                    )
+                end
+
                 page = [ params[:page].to_s.to_i, 1 ].max
 
                 hotels = hotels.page(page).per(20)

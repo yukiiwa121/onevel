@@ -1,10 +1,43 @@
 import { experiences } from '../../data/experiences'
 import ExperiencesCard from './ExperienceCard'
-import { useState } from'react'
+import { useEffect, useState } from'react'
 import { useNavigate } from 'react-router'
+import { getExperiences } from '../../api/masters'
 
  function ExperienceSelector() {
      const [selectedIds, setSelectedIds] = useState<string[]>([])
+      // 体験カテゴリー別の宿件数
+     const [hotelCounts, setHotelCounts] = useState<Record<string, number>>({})
+     // 体験カテゴリー別の宿件数を取得
+     useEffect(() => {
+         const controller = new AbortController()
+
+         async function fetchHotelCounts() {
+             try {
+                 const response = await getExperiences(controller.signal)
+
+                 if (controller.signal.aborted) return
+
+                 const counts: Record<string, number> = {}
+
+                 response.forEach((experience) => {
+                      counts[experience.slug] = experience.hotel_count
+                    })
+
+                 setHotelCounts(counts)
+                } catch {
+                    if (controller.signal.aborted) return
+
+                    setHotelCounts({})
+                }
+            }
+
+            void fetchHotelCounts()
+
+            return () => {
+                controller.abort()
+            }
+        }, [])
 
      const toggleExperience = (id: string) => {
          setSelectedIds((prev) =>
@@ -44,6 +77,7 @@ import { useNavigate } from 'react-router'
                                  name={experience.name}
                                  description={experience.description}
                                  image={experience.image}
+                                 hotelCount={hotelCounts[experience.id]}
                                  selected={selectedIds.includes(experience.id)}
                                  onClick={() => toggleExperience(experience.id)}
                                />
