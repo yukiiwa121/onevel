@@ -1,13 +1,29 @@
 import { Link, useSearchParams } from 'react-router' 
 import { experiences } from '../data/experiences'
-import { hotels } from '../data/hotels'
 import HotelCard from '../components/hotels/HotelCard'
 import { useEffect, useMemo, useState } from 'react'
 import SearchSidebar from '../components/hotels/SearchSidebar'
 import Header from '../components/common/Header'
+import { getPublicHotels } from '../api/hotels'
+import type { PublicHotelListItem, HotelPagination, } from '../types/hotel'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
+
+    // 宿一覧の取得状態
+    const [hotels, setHotels] = useState<PublicHotelListItem[]>([])
+    const [pagination, setPagination] = useState<HotelPagination | null>(null)
+    const [isLoading, setIsLoading] = useState(true)
+    const [errorMessage, setErrorMessage] = useState('')
+    const [retryCount, setRetryCount] = useState(0)
+
+    // URLからページ番号を取得
+    const pageParam = Number(searchParams.get('page') ?? '1')
+
+    const page =
+        Number.isSafeInteger(pageParam) && pageParam > 0
+            ? pageParam
+            : 1
 
     //URLからカテゴリーIDを取得
     const experienceIds = useMemo(() => {
@@ -37,10 +53,79 @@ function SearchResultsPage() {
     experienceIds.includes(experience.id)
     )
 
-    //選択された体験カテゴリーに対応する宿を取得(or検索)
-    const filteredHotels = hotels.filter((hotel) =>
-    hotel.experienceIds.some((id) =>
-    experienceIds.includes(id)  )  )
+    // 公開済みの宿一覧を取得
+    useEffect(() => {
+        const controller = new AbortController()
+
+        async function fetchHotels() {
+            setIsLoading(true)
+            setErrorMessage('')
+
+            try {
+                const response = await getPublicHotels(
+                    { page },
+                    controller.signal,
+                )
+
+                if (controller.signal.aborted) {
+                    return
+                }
+
+                setHotels(response.hotels)
+                setPagination(response.pagination)
+            } catch (error) {
+                if (controller.signal.aborted) {
+                    return
+                }
+
+                setHotels([])
+                setPagination(null)
+
+                setErrorMessage(
+                    error instanceof Error
+                        ? error.message
+                        : '宿一覧の取得に失敗しました',
+                )
+            } finally {
+                if (!controller.signal.aborted) {
+                    setIsLoading(false)
+                }
+            }
+        }
+
+        void fetchHotels()
+
+        return () => {
+            controller.abort()
+        }
+    }, [page, retryCount])
+
+    // 宿詳細ページに引き継ぐURLパラメータ
+    const detailSearch = searchParams.toString()
+
+    // ページ切り替え
+    const handlePageChange = (nextPage: number) => {
+        if (
+            !pagination ||
+            !Number.isSafeInteger(nextPage) ||
+            nextPage < 1 ||
+            nextPage > pagination.total_pages
+        ) {
+            return
+        }
+
+        setSearchParams((prev) => {
+            const nextParams = new URLSearchParams(prev)
+
+            if (nextPage === 1) {
+                nextParams.delete('page')
+            } else {
+                nextParams.set('page', String(nextPage))
+            }
+
+            return nextParams
+        })
+    }
 
     return (
         <div className="min-h-screen bg-green-50">
@@ -48,7 +133,7 @@ function SearchResultsPage() {
 
             <main className="mx-auto max-w-7xl px-6 py-12">
                 <h1 className="mb-3 text-3xl font-bold text-green-800">
-                    宿の検索結果
+                    宿一覧
                 </h1>
 
                 <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -63,6 +148,12 @@ function SearchResultsPage() {
                     ))}
                 </div>
 
+                {experienceIds.length > 0 && (
+                    <p className="mb-4 text-sm text-gray-500">
+                        現在はすべての公開済みの宿を表示しています。
+                    </p>
+                )}
+
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* 左側：検索サイドバー */}
                     <SearchSidebar />
@@ -70,30 +161,104 @@ function SearchResultsPage() {
                     {/* 右側：宿一覧 */}
                     <div className="min-w-0">
                         <h2 className="mb-6 text-2xl font-bold text-green-800">
-                            検索結果：{filteredHotels.length}件
+                            公開済みの宿
+                            {!isLoading && !errorMessage && pagination && (
+                                <span>:{pagination.total_count}件</span>
+                            )}
                         </h2>
- 
-                        {experienceIds.length === 0 ? (
-                            <div className="rounded-xl bg-white p-10 text-center">
-                                <p className="mb-4 text-gray-600">
-                                    体験カテゴリーが選択されていません
+
+                        {/* 宿一覧の表示 */}
+                        {isLoading ? (
+                            <div
+                                role="status"
+                                className="rounded-xl bg-white p-8 text-center text-gray-600"
+                            >
+                                宿情報を読み込んでいます...
+                            </div>
+                        ) : errorMessage ? (
+                            <div
+                                role="alert"
+                                className="rounded-xl bg-white p-8 text-center"
+                            >
+                                <p className="text-red-600">
+                                    {errorMessage}
                                 </p>
-                                <Link to="/" className="font-medium text-green-700 underline">
-                                    トップページで体験カテゴリーを選択する
+
+                                <button
+                                    type="button"
+                                    onClick={() => setRetryCount((prev) => prev + 1)}
+                                    className="mt-4 rounded-lg bg-green-700 px-6 py-2 text-white hover:bg-green-800"
+                                >
+                                    再取得する
+                                </button>
+                            </div>
+                        ) : hotels.length === 0 ? (
+                            <div className="rounded-xl bg-white p-8 text-center">
+                                <p className="text-gray-600">
+                                    {pagination?.total_count === 0
+                                        ? '現在掲載されている宿はありません'
+                                        : 'このページに表示できる宿はありません'}
+                                </p>
+
+                                <Link
+                                    to="/"
+                                    className="mt-4 inline-block font-medium text-green-700 hover:underline"
+                                >
+                                    トップページに戻る
                                 </Link>
                             </div>
-                        ) : filteredHotels.length === 0 ? (
-                             <div className="rounded-xl bg-white p-10 text-center ">
-                                  <p className="text-gray-600">
-                                     条件に一致する宿が見つかりませんでした
-                                  </p>
-                             </div>
-                            ) : (
-                                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                                        {filteredHotels.map((hotel) => (
-                                        <HotelCard key={hotel.id} hotel={hotel} />
-                                        ))}
-                                 </div>
+                        ) : (
+                            /* 宿の並び順 */
+                            <div className="grid grid-cols-1 gap-6 ">
+                                {hotels.map((hotel) => (
+                                    <HotelCard
+                                        key={hotel.id}
+                                        hotel={hotel}
+                                        search={detailSearch}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                        {/* ページネーション */}
+                        {!isLoading && !errorMessage && pagination && (
+                            pagination.total_pages > 0 && page > pagination.total_pages ? (
+                                <div className="mt-8 text-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePageChange(1)}
+                                        className="rounded-lg bg-green-700 px-5 py-2 text-white hover:bg-green-800"
+                                    >
+                                        1ページ目に戻る
+                                    </button>
+                                </div>
+                            ) : pagination.total_pages > 1 ? (
+                                <nav
+                                    aria-label="宿一覧のページ切り替え"
+                                    className="mt-8 flex items-center justify-center gap-4"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePageChange(page - 1)}
+                                        disabled={page <= 1}
+                                        className="rounded-lg bg-green-700 px-5 py-2 text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        前へ
+                                    </button>
+
+                                    <span className="text-sm font-medium text-gray-700">
+                                        {page} / {pagination.total_pages} ページ
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => handlePageChange(page + 1)}
+                                        disabled={page >= pagination.total_pages}
+                                        className="rounded-lg bg-green-700 px-5 py-2 text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        次へ
+                                    </button>
+                                </nav>
+                            ) : null
                         )}
                     </div>
                 </div>
