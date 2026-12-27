@@ -1,3 +1,4 @@
+import type { Experience, DogSize } from './master'
 export type HotelFormMode = 'create' | 'edit'
 
 // 体験カテゴリーの登録情報
@@ -265,4 +266,61 @@ export type HotelUpdateErrorResponse = HotelCreateErrorResponse
 // 宿削除成功時のAPIレスポンス
 export type HotelDeleteResponse = {
     message: string
+}
+
+
+// 一般閲覧者用宿一覧の宿情報
+export type PublicHotelListItem = {
+    id: number
+    name: string
+    prefecture_name: string
+    address: string
+    description: string | null
+    price_summary: string | null
+    experiences: Experience[]
+    image_url: string | null
+}
+
+// 一般閲覧者用宿一覧取得時のAPIレスポンス
+export type PublicHotelListResponse = {
+    hotels: PublicHotelListItem[]
+    pagination: HotelPagination
+}
+
+// 一般閲覧者用宿一覧の取得条件
+export type PublicHotelListParams = {
+    page?: number
+}
+
+// 一般閲覧者用の体験カテゴリー情報
+export type PublicHotelExperienceDetail =
+    Omit<HotelExperienceDetail, 'id'> & {
+        name: string
+        slug: string
+    }
+
+// 一般閲覧者用の犬種別受け入れ条件
+export type PublicHotelDogAcceptanceDetail =
+    Omit<HotelDogAcceptanceDetail, 'id'> & {
+        name: string
+        size: DogSize
+    }
+
+// 一般閲覧者用宿詳細情報
+export type PublicHotelDetail = Omit<
+    HotelDetail,
+    | 'latitude'
+    | 'longitude'
+    | 'published'
+    | 'hotel_experiences'
+    | 'hotel_dog_acceptances'
+> & {
+    prefecture_name: string
+    hotel_experiences: PublicHotelExperienceDetail[]
+    hotel_dog_acceptances: PublicHotelDogAcceptanceDetail[]
+}
+
+// 一般閲覧者用宿詳細取得時のAPIレスポンス
+export type PublicHotelDetailResponse = {
+    hotel: PublicHotelDetail
 }
