@@ -3,6 +3,7 @@ import type {
     DogSize,
     Prefecture,
     Experience,
+    ExperienceWithHotelCount,
     DogBreed,
     HotelMasterData,
 } from '../types/master'
@@ -106,6 +107,19 @@ function isExperience(
         isNonEmptyString(value.name) &&
         isNonEmptyString(value.slug) &&
         /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug)
+    )
+}
+
+// 宿件数付き体験カテゴリーデータの検証
+function isExperienceWithHotelCount(
+    value: unknown,
+): value is ExperienceWithHotelCount {
+    return (
+        isRecord(value) &&
+        typeof value.hotel_count === 'number' &&
+        Number.isSafeInteger(value.hotel_count) &&
+        value.hotel_count >= 0 &&
+        isExperience(value)
     )
 }
 
@@ -224,12 +238,12 @@ export function getPrefectures(
 // 体験カテゴリー一覧の取得
 export function getExperiences(
     signal?: AbortSignal,
-): Promise<Experience[]> {
+): Promise<ExperienceWithHotelCount[]> {
     return fetchMasterData(
         '/api/v1/experiences',
         'experiences',
         '体験カテゴリー',
-        isExperience,
+        isExperienceWithHotelCount,
         signal,
     )
 }

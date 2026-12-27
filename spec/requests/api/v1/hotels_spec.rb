@@ -38,6 +38,13 @@ RSpec.describe "Public Hotels API", type: :request do
         )
     end
 
+    let(:water) do
+        Experience.create!(
+            name: "プール・水遊び",
+            slug: "water"
+        )
+    end
+
     let(:golden_retriever) do
         DogBreed.create!(
             name: "ゴールデンレトリバー",
@@ -89,7 +96,205 @@ RSpec.describe "Public Hotels API", type: :request do
         hotel
     end
 
+    describe "GET /api/v1/experiences" do
+        it "カテゴリーごとに公開済みの宿のみ集計する" do
+            first_hotel = create_published_hotel(name: "宿A")
+            second_hotel = create_published_hotel(name: "宿B")
+
+            unpublished_hotel = Hotel.create!(
+                prefecture: prefecture,
+                name: "宿C",
+                address: "東京都八王子市"
+            )
+
+            dining = Experience.create!(
+                name: "食事・記念日グルメ",
+                slug: "dining"
+            )
+
+            first_hotel.hotel_experiences.create!(
+                experience: water,
+                description: "プールを利用できます"
+            )
+
+            first_hotel.hotel_experiences.create!(
+                experience: dog_run,
+                description: "ドッグランを利用できます"
+            )
+
+            second_hotel.hotel_experiences.create!(
+                experience: water,
+                description: "水遊びを楽しめます"
+            )
+
+            unpublished_hotel.hotel_experiences.create!(
+                experience: dog_run,
+                description: "ドッグランを利用できます"
+            )
+
+            get "/api/v1/experiences"
+
+            expect(response).to have_http_status(:ok)
+
+            json = JSON.parse(response.body)
+
+            counts = json.fetch("experiences").to_h do |experience|
+                [
+                    experience.fetch("id"),
+                    experience.fetch("hotel_count")
+                ]
+            end
+
+            expect(counts).to eq(
+                water.id => 2,
+                dog_run.id => 1,
+                dining.id => 0
+            )
+        end
+    end
+
     describe "GET /api/v1/hotels" do
+        context "体験カテゴリーによる絞り込み" do
+            let!(:dog_run_hotel) do
+                create_published_hotel(name: "ドッグランの宿")
+            end
+
+            let!(:water_hotel) do
+                create_published_hotel(name: "水遊びの宿")
+            end
+
+            let!(:both_hotel) do
+                create_published_hotel(name: "両方楽しめる宿")
+            end
+
+            let!(:other_hotel) do
+                create_published_hotel(name: "カテゴリー未設定の宿")
+            end
+
+            before do
+                dog_run_hotel.hotel_experiences.create!(
+                    experience: dog_run,
+                    description: "ドッグランを利用できます"
+                )
+
+                water_hotel.hotel_experiences.create!(
+                    experience: water,
+                    description: "プールを利用できます"
+                )
+
+                both_hotel.hotel_experiences.create!(
+                    experience: dog_run,
+                    description: "ドッグランを利用できます"
+                )
+
+                both_hotel.hotel_experiences.create!(
+                    experience: water,
+                    description: "プールを利用できます"
+                )
+            end
+
+            it "単一カテゴリーで絞り込める" do
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    dog_run_hotel.id,
+                    both_hotel.id
+                )
+
+                expect(json.fetch("pagination").fetch("total_count")).to eq(2)
+
+                hotel = json.fetch("hotels").find do |item|
+                    item.fetch("id") == both_hotel.id
+                end
+
+                expect(hotel.fetch("experiences").pluck("slug")).to contain_exactly(
+                    "dog-run",
+                    "water"
+                )
+            end
+
+            it "複数カテゴリーでOR検索でき、宿が重複しない" do
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run,water"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    dog_run_hotel.id,
+                    water_hotel.id,
+                    both_hotel.id
+                )
+
+                expect(json.fetch("pagination").fetch("total_count")).to eq(3)
+            end
+
+            it "検索条件に該当しても非公開の宿は表示されない" do
+                unpublished_hotel = Hotel.create!(
+                    prefecture: prefecture,
+                    name: "非公開の宿",
+                    address: "東京都八王子市"
+                )
+
+                unpublished_hotel.hotel_experiences.create!(
+                    experience: dog_run,
+                    description: "ドッグランを利用できます"
+                )
+
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    dog_run_hotel.id,
+                    both_hotel.id
+                )
+            end
+
+            it "該当する宿が存在しない場合は空配列を返す" do
+                Experience.create!(
+                    name: "観光地巡り",
+                    slug: "sightseeing"
+                )
+
+                get "/api/v1/hotels", params: {
+                    experiences: "sightseeing"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+                expect(json.fetch("pagination").fetch("total_count")).to eq(0)
+            end
+
+            it "存在しないカテゴリーを指定した場合は空配列を返す" do
+                get "/api/v1/hotels", params: {
+                    experiences: "unknown"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+                expect(json.fetch("pagination").fetch("total_count")).to eq(0)
+            end
+        end
+
         it "未ログインでも公開済みの宿のみ取得できる" do
             published_hotel = create_published_hotel(
                 price_summary: "1泊15,000円〜"

@@ -30,6 +30,11 @@ export type Experience = {
     slug: string
 }
 
+// 宿件数付き体験カテゴリー
+export type ExperienceWithHotelCount = Experience & {
+    hotel_count: number
+}
+
 // 犬種
 export type DogBreed = {
     id: number
@@ -44,7 +49,7 @@ export type PrefecturesResponse = {
 
 // 体験カテゴリー取得APIのレスポンス
 export type ExperiencesResponse = {
-    experiences: Experience[]
+    experiences: ExperienceWithHotelCount[]
 }
 
 // 犬種取得APIのレスポンス

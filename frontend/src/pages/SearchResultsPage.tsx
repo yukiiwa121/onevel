@@ -63,7 +63,7 @@ function SearchResultsPage() {
 
             try {
                 const response = await getPublicHotels(
-                    { page },
+                    { page, experiences: experienceIds, },
                     controller.signal,
                 )
 
@@ -98,7 +98,7 @@ function SearchResultsPage() {
         return () => {
             controller.abort()
         }
-    }, [page, retryCount])
+    }, [page, experienceIds, retryCount])
 
     // 宿詳細ページに引き継ぐURLパラメータ
     const detailSearch = searchParams.toString()
@@ -148,12 +148,6 @@ function SearchResultsPage() {
                     ))}
                 </div>
 
-                {experienceIds.length > 0 && (
-                    <p className="mb-4 text-sm text-gray-500">
-                        現在はすべての公開済みの宿を表示しています。
-                    </p>
-                )}
-
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* 左側：検索サイドバー */}
                     <SearchSidebar />
@@ -161,7 +155,7 @@ function SearchResultsPage() {
                     {/* 右側：宿一覧 */}
                     <div className="min-w-0">
                         <h2 className="mb-6 text-2xl font-bold text-green-800">
-                            公開済みの宿
+                            {experienceIds.length > 0 ? '検索結果' : '公開済みの宿'}
                             {!isLoading && !errorMessage && pagination && (
                                 <span>:{pagination.total_count}件</span>
                             )}
@@ -196,7 +190,9 @@ function SearchResultsPage() {
                             <div className="rounded-xl bg-white p-8 text-center">
                                 <p className="text-gray-600">
                                     {pagination?.total_count === 0
-                                        ? '現在掲載されている宿はありません'
+                                        ? experienceIds.length > 0
+                                            ? '選択した体験カテゴリーに該当する宿はありません'
+                                            : '現在掲載されている宿はありません'
                                         : 'このページに表示できる宿はありません'}
                                 </p>
 
