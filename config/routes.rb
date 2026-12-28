@@ -14,8 +14,8 @@ Rails.application.routes.draw do
 
   namespace :api do
     namespace :v1 do
-      get "csrf", to: "csrf#show"
-
+       get "csrf", to: "csrf#show"
+       post "register", to: "registrations#create"
         # 共通認証
         post "login", to: "sessions#create"
         get "me", to: "sessions#show"
