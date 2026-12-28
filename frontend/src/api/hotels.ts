@@ -885,6 +885,14 @@ export async function getPublicHotels(
         )
     }
 
+    // 犬種検索パラメータ
+    if (params.dog_breed_ids?.length) {
+        searchParams.set(
+            'dog_breed_ids',
+            params.dog_breed_ids.join(','),
+        )
+    }
+
     const query = searchParams.toString()
 
     const endpoint = query

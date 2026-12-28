@@ -291,6 +291,7 @@ export type PublicHotelListResponse = {
 export type PublicHotelListParams = {
     page?: number
     experiences?: string[]
+    dog_breed_ids?: number[]
 }
 
 // 一般閲覧者用の体験カテゴリー情報
