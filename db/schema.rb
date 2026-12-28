@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_11_011848) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_104116) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -49,6 +49,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_011848) do
     t.datetime "updated_at", null: false
     t.index ["name"], name: "index_dog_breeds_on_name", unique: true
     t.check_constraint "size = ANY (ARRAY[0, 1, 2, 3])", name: "dog_breeds_size_check"
+  end
+
+  create_table "dog_profiles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "dog_breed_id", null: false
+    t.string "name", limit: 50, null: false
+    t.integer "gender"
+    t.date "birthday", null: false
+    t.decimal "weight", precision: 5, scale: 2
+    t.text "travel_memo"
+    t.text "travel_notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dog_breed_id"], name: "index_dog_profiles_on_dog_breed_id"
+    t.index ["user_id"], name: "index_dog_profiles_on_user_id"
+    t.check_constraint "gender = ANY (ARRAY[0, 1])", name: "dog_profiles_gender_check"
+    t.check_constraint "weight > 0::numeric", name: "dog_profiles_weight_check"
   end
 
   create_table "experiences", force: :cascade do |t|
@@ -164,6 +181,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_11_011848) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "dog_profiles", "dog_breeds"
+  add_foreign_key "dog_profiles", "users"
   add_foreign_key "hotel_dog_acceptances", "dog_breeds"
   add_foreign_key "hotel_dog_acceptances", "hotels"
   add_foreign_key "hotel_experiences", "experiences"

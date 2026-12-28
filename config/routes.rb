@@ -29,6 +29,13 @@ Rails.application.routes.draw do
         # 一般閲覧者向け
         resources :hotels, only: [ :index, :show ]
 
+        # 一般会員専用
+        resources :dog_profiles, only: [ :index, :show, :create, :update, :destroy ] do
+          member do
+            get :photo
+          end
+        end
+
         # 管理者専用
         namespace :admin do
         get "dashboard", to: "dashboard#show"
