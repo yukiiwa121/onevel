@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import Header from '../components/common/Header'
 import { useAuth } from '../hooks/useAuth'
-import { Navigate, useNavigate } from 'react-router'
+import { Navigate, useNavigate, Link } from 'react-router'
 
 function LoginPage() {
     const navigate = useNavigate()
@@ -183,14 +183,15 @@ function LoginPage() {
                     </form>
 
                     {/* 新規会員登録案内 */}
-                    <div className="mt-8 border-t border-gray-200 pt-6 text-center">
+                    <div className="mt-6 border-t border-gray-200 pt-6 text-center">
                         <p className="text-sm text-gray-600">
-                            アカウントをお持ちでない方
+                            まだアカウントをお持ちでない方
                         </p>
 
-                        <p className="mt-2 text-sm text-gray-400">
-                            新規会員登録
-                        </p>
+                        <Link to="/register" 
+                              className="mt-2 inline-block text-sm font-medium text-green-700 hover:underline">
+                            新規会員登録はこちら
+                        </Link>
                     </div>
                 </div>
             </main>
