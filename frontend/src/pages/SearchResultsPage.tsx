@@ -6,9 +6,18 @@ import SearchSidebar from '../components/hotels/SearchSidebar'
 import Header from '../components/common/Header'
 import { getPublicHotels } from '../api/hotels'
 import type { PublicHotelListItem, HotelPagination, } from '../types/hotel'
+import { useDogBreeds } from '../hooks/useDogBreeds'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
+
+    // 犬種マスタの取得
+    const {
+        dogBreeds,
+        isLoading: isDogBreedsLoading,
+        errorMessage: dogBreedsErrorMessage,
+        retry: retryDogBreeds,
+    } = useDogBreeds()
 
     // 宿一覧の取得状態
     const [hotels, setHotels] = useState<PublicHotelListItem[]>([])
@@ -30,19 +39,81 @@ function SearchResultsPage() {
          return searchParams.get('experiences') ?.split(',').filter(Boolean) ?? []
       }, [searchParams])
 
+    // URLから犬種IDを取得
+    const dogBreedParam = searchParams.get('dog_breed_ids')
+
+    const dogBreedIds = useMemo(() => {
+        if (dogBreedParam === null) return []
+
+        return [
+            ...new Set(
+                dogBreedParam.split(',').map((id) =>
+                    Number(id.trim()),
+                ),
+            ),
+        ]
+    }, [dogBreedParam])
+
+    // URLの犬種IDを検証
+    const isInvalidDogBreedIds =
+        dogBreedParam !== null &&
+        (
+            dogBreedParam.split(',').some(
+                (id) => !/^[1-9][0-9]*$/.test(id.trim()),
+            ) ||
+            dogBreedIds.some(
+                (id) => !Number.isSafeInteger(id) || id <= 0,
+            ) ||
+            dogBreedIds.length > 3
+        )
+
+    // 検索条件の有無
+    const hasSearchConditions =
+        experienceIds.length > 0 || dogBreedParam !== null
+
     const toggleExperience = (id: string) => {
         setSelectedIds((prev) =>
           prev.includes(id) ? prev.filter((selectedId) => selectedId !== id) : [...prev, id]
         )  
     }
+    // 体験カテゴリーによる再検索
     const handleSearch = () => {
-        if (selectedIds.length === 0) return
+        setSearchParams((prev) => {
+            const nextParams = new URLSearchParams(prev)
 
-        setSearchParams({
-            experiences: selectedIds.join(','),
+            if (selectedIds.length > 0) {
+                nextParams.set(
+                    'experiences',
+                    selectedIds.join(','),
+                )
+            } else {
+                nextParams.delete('experiences')
+            }
+
+            nextParams.delete('page')
+
+            return nextParams
         })
     }
+    // 犬種による再検索
+    const handleDogBreedSearch = () => {
+        setSearchParams((prev) => {
+            const nextParams = new URLSearchParams(prev)
 
+            if (selectedDogBreedIds.length > 0) {
+                nextParams.set(
+                    'dog_breed_ids',
+                    selectedDogBreedIds.join(','),
+                )
+            } else {
+                nextParams.delete('dog_breed_ids')
+            }
+
+            nextParams.delete('page')
+
+            return nextParams
+        })
+    }
     
     //IDと一致する体験カテゴリーを取得
     const [selectedIds, setSelectedIds] = useState<string[]>(experienceIds)
@@ -53,6 +124,28 @@ function SearchResultsPage() {
     experienceIds.includes(experience.id)
     )
 
+    // 検索確定前の犬種選択状態
+    const [selectedDogBreedIds, setSelectedDogBreedIds] =
+        useState<number[]>(
+            isInvalidDogBreedIds ? [] : dogBreedIds,
+        )
+    // 前回のURLの犬種パラメータ
+    const [previousDogBreedParam, setPreviousDogBreedParam] =
+        useState(dogBreedParam)
+
+    // URLの犬種条件が変更された場合に選択状態を同期
+    if (previousDogBreedParam !== dogBreedParam) {
+        setPreviousDogBreedParam(dogBreedParam)
+        setSelectedDogBreedIds(
+            isInvalidDogBreedIds ? [] : dogBreedIds,
+        )
+    }
+
+    // 検索条件として確定した犬種を取得
+    const selectedDogBreeds = dogBreeds.filter((breed) =>
+        dogBreedIds.includes(breed.id),
+    )
+
     // 公開済みの宿一覧を取得
     useEffect(() => {
         const controller = new AbortController()
@@ -60,12 +153,21 @@ function SearchResultsPage() {
         async function fetchHotels() {
             setIsLoading(true)
             setErrorMessage('')
+                try {
+                    if (isInvalidDogBreedIds) {
+                        throw new Error(
+                            '犬種IDの指定が正しくありません',
+                        )
+                    }
 
-            try {
-                const response = await getPublicHotels(
-                    { page, experiences: experienceIds, },
-                    controller.signal,
-                )
+                    const response = await getPublicHotels(
+                        {
+                            page,
+                            experiences: experienceIds,
+                            dog_breed_ids: dogBreedIds,
+                        },
+                        controller.signal,
+                    )
 
                 if (controller.signal.aborted) {
                     return
@@ -98,7 +200,7 @@ function SearchResultsPage() {
         return () => {
             controller.abort()
         }
-    }, [page, experienceIds, retryCount])
+    }, [page, experienceIds, dogBreedIds, isInvalidDogBreedIds, retryCount])
 
     // 宿詳細ページに引き継ぐURLパラメータ
     const detailSearch = searchParams.toString()
@@ -136,26 +238,61 @@ function SearchResultsPage() {
                     宿一覧
                 </h1>
 
-                <div className="mb-6 flex flex-wrap items-center gap-3">
-                   <p className="mr-2 whitespace-nowrap text-gray-600">
-                     選択した体験カテゴリー
-                   </p>
-                    {selectedExperiences.map((experience) => (
-                        <span key={experience.id}
-                            className="rounded-full bg-green-100 px-4 py-2 text-sm font-medium text-green-800">
+                {/* 選択した体験カテゴリー */}
+                {selectedExperiences.length > 0 && (
+                    <div className="mb-4 flex flex-wrap items-center gap-3">
+                        <p className="mr-2 whitespace-nowrap text-gray-600">
+                            選択した体験カテゴリー
+                        </p>
+
+                        {selectedExperiences.map((experience) => (
+                            <span
+                                key={experience.id}
+                                className="rounded-full bg-green-100
+                                        px-4 py-2 text-sm font-medium
+                                        text-green-800"
+                            >
                                 {experience.name}
                             </span>
-                    ))}
-                </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* 選択した犬種 */}
+                {selectedDogBreeds.length > 0 && (
+                    <div className="mb-6 flex flex-wrap items-center gap-3">
+                        <p className="mr-2 whitespace-nowrap text-gray-600">
+                            選択した犬種
+                        </p>
+
+                        {selectedDogBreeds.map((breed) => (
+                            <span
+                                key={breed.id}
+                                className="rounded-full bg-green-100
+                                        px-4 py-2 text-sm font-medium
+                                        text-green-800"
+                            >
+                                {breed.name}
+                            </span>
+                        ))}
+                    </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* 左側：検索サイドバー */}
-                    <SearchSidebar />
+                    <SearchSidebar
+                        dogBreeds={dogBreeds}
+                        selectedDogBreedIds={selectedDogBreedIds}
+                        onDogBreedChange={setSelectedDogBreedIds}
+                        isDogBreedsLoading={isDogBreedsLoading}
+                        dogBreedsErrorMessage={dogBreedsErrorMessage}
+                        onRetryDogBreeds={retryDogBreeds}
+                        onSearch={handleDogBreedSearch}/>
 
                     {/* 右側：宿一覧 */}
                     <div className="min-w-0">
                         <h2 className="mb-6 text-2xl font-bold text-green-800">
-                            {experienceIds.length > 0 ? '検索結果' : '公開済みの宿'}
+                            {hasSearchConditions ? '検索結果' : '公開済みの宿'}
                             {!isLoading && !errorMessage && pagination && (
                                 <span>:{pagination.total_count}件</span>
                             )}
@@ -190,8 +327,8 @@ function SearchResultsPage() {
                             <div className="rounded-xl bg-white p-8 text-center">
                                 <p className="text-gray-600">
                                     {pagination?.total_count === 0
-                                        ? experienceIds.length > 0
-                                            ? '選択した体験カテゴリーに該当する宿はありません'
+                                        ? hasSearchConditions
+                                            ? '選択した検索条件に該当する宿はありません'
                                             : '現在掲載されている宿はありません'
                                         : 'このページに表示できる宿はありません'}
                                 </p>
@@ -260,7 +397,6 @@ function SearchResultsPage() {
                 </div>
 
                 {/*体験カテゴリーの再検索 */}
-                {experienceIds.length >0 && (
                     <div className="mx-auto mt-12 rounded-xl bg-white p-4 shadow-sm">
                         <h2 className="mb-4 text-center text-lg font-bold text-green-800">
                             体験カテゴリーを変更する
@@ -282,14 +418,12 @@ function SearchResultsPage() {
 
                         <div className="flex justify-center">
                          <button type="button" onClick={handleSearch}
-                                disabled={selectedIds.length === 0}
                                 className="rounded-lg bg-green-700 px-5 py-2 font-medium text-white 
                                            hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50">
                                             この条件で再検索
                          </button>
                         </div>
                     </div>
-                )}
             </main>
         </div>
     )

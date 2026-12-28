@@ -460,6 +460,84 @@ RSpec.describe Hotel, type: :model do
     end
   end
 
+  describe ".accepting_dog_breed" do
+      it "個別設定を優先し、未設定の場合はサイズ別設定で絞り込む" do
+          size_accepted_hotel = Hotel.create!(
+              prefecture: prefecture,
+              name: "サイズ別受け入れ可の宿",
+              address: "東京都新宿区",
+              accepts_large_dogs: true
+          )
+
+          individually_rejected_hotel = Hotel.create!(
+              prefecture: prefecture,
+              name: "犬種別受け入れ不可の宿",
+              address: "東京都新宿区",
+              accepts_large_dogs: true
+          )
+
+          individually_accepted_hotel = Hotel.create!(
+              prefecture: prefecture,
+              name: "犬種別受け入れ可の宿",
+              address: "東京都新宿区"
+          )
+
+          rejected_hotel = Hotel.create!(
+              prefecture: prefecture,
+              name: "受け入れ不可の宿",
+              address: "東京都新宿区"
+          )
+
+          HotelDogAcceptance.create!(
+              hotel: individually_rejected_hotel,
+              dog_breed: large_dog,
+              accepted: false
+          )
+
+          HotelDogAcceptance.create!(
+              hotel: individually_accepted_hotel,
+              dog_breed: large_dog,
+              accepted: true
+          )
+
+          result = Hotel.accepting_dog_breed(large_dog)
+
+          expect(result).to contain_exactly(
+              size_accepted_hotel,
+              individually_accepted_hotel
+          )
+
+          expect(result).not_to include(
+              individually_rejected_hotel,
+              rejected_hotel
+          )
+      end
+
+      it "同じサイズの別犬種の個別設定に影響されない" do
+          hotel.accepts_large_dogs = true
+          hotel.save!
+
+          labrador = DogBreed.create!(
+              name: "ラブラドールレトリバー",
+              size: :large
+          )
+
+          HotelDogAcceptance.create!(
+              hotel: hotel,
+              dog_breed: large_dog,
+              accepted: false
+          )
+
+          expect(
+              Hotel.accepting_dog_breed(large_dog)
+          ).to be_empty
+
+          expect(
+              Hotel.accepting_dog_breed(labrador)
+          ).to contain_exactly(hotel)
+      end
+  end
+
   describe "#accepts_dog_breed?" do
     {
       small_dog: :accepts_small_dogs,

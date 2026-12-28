@@ -295,6 +295,207 @@ RSpec.describe "Public Hotels API", type: :request do
             end
         end
 
+        context "犬種による絞り込み" do
+            let!(:large_hotel) do
+                create_published_hotel(
+                    name: "大型犬受け入れ可の宿"
+                )
+            end
+
+            let!(:both_hotel) do
+                create_published_hotel(
+                    name: "大型犬・中型犬受け入れ可の宿",
+                    accepts_medium_dogs: true
+                )
+            end
+
+            let!(:rejected_hotel) do
+                create_published_hotel(
+                    name: "ゴールデンレトリバー不可の宿",
+                    accepts_medium_dogs: true
+                )
+            end
+
+            before do
+                rejected_hotel.hotel_dog_acceptances.create!(
+                    dog_breed: golden_retriever,
+                    accepted: false
+                )
+            end
+
+            it "犬種のみで検索でき、個別の受け入れ不可設定を優先する" do
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: golden_retriever.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    large_hotel.id,
+                    both_hotel.id
+                )
+
+                expect(json.fetch("pagination").fetch("total_count")).to eq(2)
+            end
+
+            it "複数犬種をAND条件で検索できる" do
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: "#{golden_retriever.id},#{shiba.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    both_hotel.id
+                )
+            end
+
+            it "体験カテゴリーと犬種をAND条件で検索できる" do
+                both_hotel.hotel_experiences.create!(
+                    experience: dog_run,
+                    description: "ドッグランを利用できます"
+                )
+
+                rejected_hotel.hotel_experiences.create!(
+                    experience: dog_run,
+                    description: "ドッグランを利用できます"
+                )
+
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run",
+                    dog_breed_ids: golden_retriever.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    both_hotel.id
+                )
+            end
+
+            it "犬種条件に該当しても非公開の宿は取得しない" do
+                Hotel.create!(
+                    prefecture: prefecture,
+                    name: "非公開の宿",
+                    address: "東京都新宿区",
+                    accepts_large_dogs: true
+                )
+
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: golden_retriever.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    large_hotel.id,
+                    both_hotel.id
+                )
+            end
+
+            it "該当する宿が存在しない場合は空配列を返す" do
+                chihuahua = DogBreed.create!(
+                    name: "チワワ",
+                    size: :small
+                )
+
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: chihuahua.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+                expect(json.fetch("pagination").fetch("total_count")).to eq(0)
+            end
+
+            it "重複した犬種IDを除去して検索する" do
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: "#{golden_retriever.id},#{golden_retriever.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    large_hotel.id,
+                    both_hotel.id
+                )
+            end
+
+            it "存在しない犬種IDを指定すると400を返す" do
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: (DogBreed.maximum(:id) + 1).to_s
+                }
+
+                expect(response).to have_http_status(:bad_request)
+            end
+
+            [ "", "abc", "0", "-1", "1.5", "1,", [ "1" ] ].each do |value|
+                it "不正な犬種ID #{value.inspect} を指定すると400を返す" do
+                    get "/api/v1/hotels", params: {
+                        dog_breed_ids: value
+                    }
+
+                    expect(response).to have_http_status(:bad_request)
+                end
+            end
+
+            it "4種類以上の犬種を指定すると400を返す" do
+                chihuahua = DogBreed.create!(
+                    name: "チワワ",
+                    size: :small
+                )
+
+                great_dane = DogBreed.create!(
+                    name: "グレートデーン",
+                    size: :giant
+                )
+
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: [
+                        golden_retriever.id,
+                        shiba.id,
+                        chihuahua.id,
+                        great_dane.id
+                    ].join(",")
+                }
+
+                expect(response).to have_http_status(:bad_request)
+            end
+
+            it "犬種による絞り込み後にページネーションを適用する" do
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: golden_retriever.id.to_s,
+                    page: 2
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+
+                expect(json.fetch("pagination")).to include(
+                    "current_page" => 2,
+                    "per_page" => 20,
+                    "total_count" => 2,
+                    "total_pages" => 1
+                )
+            end
+        end
+
         it "未ログインでも公開済みの宿のみ取得できる" do
             published_hotel = create_published_hotel(
                 price_summary: "1泊15,000円〜"

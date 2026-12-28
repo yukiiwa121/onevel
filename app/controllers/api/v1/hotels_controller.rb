@@ -20,6 +20,43 @@ module Api
                     )
                 end
 
+                if params.key?(:dog_breed_ids)
+                    raw_ids = params[:dog_breed_ids]
+
+                    unless raw_ids.is_a?(String)
+                        return render json: {
+                            error: "犬種IDの指定が正しくありません"
+                        }, status: :bad_request
+                    end
+
+                    dog_breed_ids = raw_ids.split(",", -1).map(&:strip).uniq
+
+                    unless dog_breed_ids.any? &&
+                        dog_breed_ids.all? { |id| id.match?(/\A[1-9][0-9]{0,18}\z/) }
+                        return render json: {
+                            error: "犬種IDの指定が正しくありません"
+                        }, status: :bad_request
+                    end
+
+                    if dog_breed_ids.size > 3
+                        return render json: {
+                            error: "犬種は最大3種類まで指定できます"
+                        }, status: :bad_request
+                    end
+
+                    dog_breeds = DogBreed.where(id: dog_breed_ids).to_a
+
+                    if dog_breeds.size != dog_breed_ids.size
+                        return render json: {
+                            error: "存在しない犬種が指定されています"
+                        }, status: :bad_request
+                    end
+
+                    dog_breeds.each do |dog_breed|
+                        hotels = hotels.accepting_dog_breed(dog_breed)
+                    end
+                end
+
                 page = [ params[:page].to_s.to_i, 1 ].max
 
                 hotels = hotels.page(page).per(20)

@@ -3,11 +3,21 @@ import ExperiencesCard from './ExperienceCard'
 import { useEffect, useState } from'react'
 import { useNavigate } from 'react-router'
 import { getExperiences } from '../../api/masters'
+import DogBreedSelector from '../common/DogBreedSelector'
+import { useDogBreeds } from '../../hooks/useDogBreeds'
 
  function ExperienceSelector() {
      const [selectedIds, setSelectedIds] = useState<string[]>([])
       // 体験カテゴリー別の宿件数
      const [hotelCounts, setHotelCounts] = useState<Record<string, number>>({})
+     const [selectedDogBreedIds, setSelectedDogBreedIds] =
+        useState<number[]>([])
+     const {
+        dogBreeds,
+        isLoading: isDogBreedsLoading,
+        errorMessage: dogBreedsErrorMessage,
+        retry: retryDogBreeds,
+     } = useDogBreeds()
      // 体験カテゴリー別の宿件数を取得
      useEffect(() => {
          const controller = new AbortController()
@@ -48,12 +58,28 @@ import { getExperiences } from '../../api/masters'
      const navigate = useNavigate()
 
      const handleSearch = () => {
-          if (selectedIds.length === 0) return
-          
-         const params = new URLSearchParams({
-            experiences: selectedIds.join(','),
-         })
-         navigate(`/hotels?${params.toString()}`)
+        if (
+            selectedIds.length === 0 &&
+            selectedDogBreedIds.length === 0
+        ) return
+
+        const params = new URLSearchParams()
+
+        if (selectedIds.length > 0) {
+            params.set(
+                'experiences',
+                selectedIds.join(','),
+            )
+        }
+
+        if (selectedDogBreedIds.length > 0) {
+            params.set(
+                'dog_breed_ids',
+                selectedDogBreedIds.join(','),
+            )
+        }
+
+        navigate(`/hotels?${params.toString()}`)
      }
 
      return (
@@ -85,16 +111,37 @@ import { getExperiences } from '../../api/masters'
                        ))}
                  </div>
 
-                 <div className="mt-10 text-center">
-                     <button
-                         type="button"
-                         onClick={handleSearch}
-                         className="rounded-lg bg-green-700 px-10 py-4 font-semibold text-white  
-                         transition-colors hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          この体験から宿を探す
-                     </button>
+                 {/* 犬種検索 */}
+                 <div className="mx-auto mt-10 w-full max-w-6xl
+                                rounded-xl bg-white p-6 shadow-sm">
+                    <DogBreedSelector
+                        dogBreeds={dogBreeds}
+                        selectedIds={selectedDogBreedIds}
+                        onChange={setSelectedDogBreedIds}
+                        isLoading={isDogBreedsLoading}
+                        errorMessage={dogBreedsErrorMessage}
+                        onRetry={retryDogBreeds}
+                        layout="horizontal"
+                    />
                  </div>
+
+                 <div className="mt-10 text-center">
+                    <button
+                        type="button"
+                        onClick={handleSearch}
+                        disabled={
+                            selectedIds.length === 0 &&
+                            selectedDogBreedIds.length === 0
+                        }
+                        className="rounded-lg bg-green-700
+                                px-10 py-4 font-semibold text-white
+                                transition-colors hover:bg-green-800
+                                disabled:cursor-not-allowed
+                                disabled:opacity-50">
+                        この条件で宿を探す
+                    </button>
+                 </div>
+
              </div>
           </section>
         )
