@@ -128,7 +128,8 @@ release_detect_running() {
     return 1
   fi
   if [[ -z "$recorded_release" ]]; then
-    CURRENT_RELEASE="$RUNNING_RELEASE"
+    echo "Running services have no successful release. Inspect before using resume-first.sh." >&2
+    return 1
   fi
 }
 
@@ -150,7 +151,16 @@ release_write_state() {
     printf 'current=%s\n' "$current"
     printf 'previous=%s\n' "$previous"
   } > "$temporary_file"
-  mv -f "$temporary_file" "$state_file"
+  if [[ "${4:-}" == first ]]; then
+    # Publish atomically without overwriting a concurrent first success.
+    if ! ln -T "$temporary_file" "$state_file"; then
+      rm -f "$temporary_file"
+      return 1
+    fi
+    rm -f "$temporary_file"
+  else
+    mv -f "$temporary_file" "$state_file"
+  fi
 }
 
 release_check_public_routes() {
@@ -184,4 +194,19 @@ release_check_public_routes() {
       return 1
     fi
   done
+}
+
+release_obtain_certificate() {
+  local extra=()
+  if [[ "${1:-}" == resume ]]; then extra=(--no-deps); fi
+  "${COMPOSE[@]}" run --rm "${extra[@]}" certbot certonly \
+    --webroot \
+    --webroot-path /var/www/certbot \
+    --cert-name "$APP_HOST" \
+    --expand \
+    --domain "$APP_HOST" \
+    --domain "www.$APP_HOST" \
+    --email "$LETSENCRYPT_EMAIL" \
+    --agree-tos \
+    --non-interactive
 }

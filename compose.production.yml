@@ -67,8 +67,8 @@ services:
       dockerfile: Dockerfile.production
       target: nginx
     ports:
-      - "${NGINX_HTTP_PORT:-8080}:80"
-      - "${NGINX_HTTPS_PORT:-8443}:443"
+      - "0.0.0.0:${NGINX_HTTP_PORT:-8080}:80"
+      - "0.0.0.0:${NGINX_HTTPS_PORT:-8443}:443"
     environment:
       APP_HOST: ${APP_HOST:?Set APP_HOST in .env.production}
     volumes:
@@ -79,6 +79,7 @@ services:
         condition: service_started
     networks:
       - frontend
+      - public
     restart: unless-stopped
     logging:
       driver: json-file
@@ -122,3 +123,10 @@ networks:
     ipam:
       config:
         - subnet: 172.30.243.0/24
+  public:
+    driver: bridge
+    internal: false
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 172.30.244.0/24
