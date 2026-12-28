@@ -67,6 +67,23 @@ class Hotel < ApplicationRecord
 
     scope :published, -> { where(published: true) }
     scope :unpublished, -> { where(published: false) }
+    scope :accepting_dog_breed, ->(dog_breed) {
+        acceptances = HotelDogAcceptance.where(
+            dog_breed_id: dog_breed.id
+        )
+
+        size_attribute = DOG_SIZE_ACCEPTANCE_ATTRIBUTES.fetch(
+            dog_breed.size
+        )
+
+        where(
+            id: acceptances.where(accepted: true).select(:hotel_id)
+        ).or(
+            where.not(
+                id: acceptances.select(:hotel_id)
+            ).where(size_attribute => true)
+        )
+    }
 
     def accepts_dog_breed?(dog_breed)
         acceptance = hotel_dog_acceptances.find_by(
