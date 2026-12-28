@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import DogBreedSelector from '../common/DogBreedSelector'
-import type { DogBreed } from '../../types/master'
+import PrefectureSelector from './PrefectureSelector'
+import type { DogBreed, Prefecture} from '../../types/master'
 
 type SearchSidebarProps = {
     dogBreeds: DogBreed[]
@@ -9,6 +9,14 @@ type SearchSidebarProps = {
     isDogBreedsLoading: boolean
     dogBreedsErrorMessage: string
     onRetryDogBreeds: () => void
+
+    prefectures: Prefecture[]
+    selectedPrefectureIds: number[]
+    onPrefectureChange: (ids: number[]) => void
+    isPrefecturesLoading: boolean
+    prefecturesErrorMessage: string
+    onRetryPrefectures: () => void
+
     onSearch: () => void
 }
 
@@ -19,9 +27,14 @@ function SearchSidebar({
     isDogBreedsLoading,
     dogBreedsErrorMessage,
     onRetryDogBreeds,
+    prefectures,
+    selectedPrefectureIds,
+    onPrefectureChange,
+    isPrefecturesLoading,
+    prefecturesErrorMessage,
+    onRetryPrefectures,
     onSearch,
 }: SearchSidebarProps) {
-    const [prefecture, setPrefecture] = useState('')
 
     return (
         <aside className="rounded-xl bg-white p-5 shadow-sm">
@@ -44,27 +57,14 @@ function SearchSidebar({
 
             {/* 都道府県 */}
             <div className="mb-6">
-                <label
-                    htmlFor="prefecture"
-                    className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                    都道府県
-                </label>
-
-                <select
-                    id="prefecture"
-                    value={prefecture}
-                    onChange={(event) =>
-                        setPrefecture(event.target.value)
-                    }
-                    className="w-full rounded-lg border border-gray-300
-                               bg-white px-3 py-2 text-sm"
-                >
-                    <option value="">全国</option>
-                    <option value="">東京都</option>
-                    <option value="">長野県</option>
-                    <option value="">静岡県</option>
-                </select>
+                <PrefectureSelector
+                    prefectures={prefectures}
+                    selectedIds={selectedPrefectureIds}
+                    onChange={onPrefectureChange}
+                    isLoading={isPrefecturesLoading}
+                    errorMessage={prefecturesErrorMessage}
+                    onRetry={onRetryPrefectures}
+                />
             </div>
 
             <button

@@ -496,6 +496,243 @@ RSpec.describe "Public Hotels API", type: :request do
             end
         end
 
+        context "都道府県による絞り込み" do
+            let(:chiba) do
+                Prefecture.create!(
+                    name: "千葉県",
+                    region: :kanto
+                )
+            end
+
+            let(:tochigi) do
+                Prefecture.create!(
+                    name: "栃木県",
+                    region: :kanto
+                )
+            end
+
+            let!(:tokyo_hotel) do
+                create_published_hotel(
+                    name: "東京都の宿"
+                )
+            end
+
+            let!(:chiba_hotel) do
+                create_published_hotel(
+                    name: "千葉県の宿",
+                    prefecture: chiba,
+                    address: "千葉県館山市",
+                    accepts_medium_dogs: true
+                )
+            end
+
+            let!(:tochigi_hotel) do
+                create_published_hotel(
+                    name: "栃木県の宿",
+                    prefecture: tochigi,
+                    address: "栃木県那須郡"
+                )
+            end
+
+            it "単一都道府県で絞り込み、非公開の宿を除外する" do
+                Hotel.create!(
+                    prefecture: chiba,
+                    name: "非公開の宿",
+                    address: "千葉県千葉市"
+                )
+
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: chiba.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id
+                )
+
+                expect(json.fetch("pagination").fetch("total_count")).to eq(1)
+            end
+
+            it "複数都道府県でOR検索できる" do
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: "#{chiba.id},#{tochigi.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id,
+                    tochigi_hotel.id
+                )
+
+                expect(json.fetch("pagination").fetch("total_count")).to eq(2)
+            end
+
+            it "重複した都道府県IDを除去して検索する" do
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: "#{chiba.id},#{chiba.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id
+                )
+            end
+
+            it "該当する宿が存在しない場合は空配列を返す" do
+                kanagawa = Prefecture.create!(
+                    name: "神奈川県",
+                    region: :kanto
+                )
+
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: kanagawa.id.to_s
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+                expect(json.fetch("pagination").fetch("total_count")).to eq(0)
+            end
+
+            it "体験カテゴリーと都道府県をAND条件で検索できる" do
+                [ tokyo_hotel, chiba_hotel ].each do |hotel|
+                    hotel.hotel_experiences.create!(
+                        experience: dog_run,
+                        description: "ドッグランを利用できます"
+                    )
+                end
+
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run",
+                    prefecture_ids: "#{chiba.id},#{tochigi.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id
+                )
+            end
+
+            it "犬種と都道府県をAND条件で検索できる" do
+                tokyo_hotel.update!(accepts_medium_dogs: true)
+
+                get "/api/v1/hotels", params: {
+                    dog_breed_ids: shiba.id.to_s,
+                    prefecture_ids: "#{chiba.id},#{tochigi.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id
+                )
+            end
+
+            it "体験カテゴリー・犬種・都道府県をAND条件で検索できる" do
+                tokyo_hotel.update!(accepts_medium_dogs: true)
+
+                [ tokyo_hotel, chiba_hotel, tochigi_hotel ].each do |hotel|
+                    hotel.hotel_experiences.create!(
+                        experience: dog_run,
+                        description: "ドッグランを利用できます"
+                    )
+                end
+
+                get "/api/v1/hotels", params: {
+                    experiences: "dog-run",
+                    dog_breed_ids: shiba.id.to_s,
+                    prefecture_ids: "#{chiba.id},#{tochigi.id}"
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels").pluck("id")).to contain_exactly(
+                    chiba_hotel.id
+                )
+            end
+
+            it "存在しない都道府県IDを指定すると400を返す" do
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: "#{chiba.id},#{Prefecture.maximum(:id) + 1}"
+                }
+
+                expect(response).to have_http_status(:bad_request)
+            end
+
+            [
+                "",
+                "abc",
+                "0",
+                "-1",
+                "1.5",
+                "1,",
+                "1,,2",
+                "9223372036854775808",
+                [ "1" ],
+                { id: "1" }
+            ].each do |value|
+                it "不正な都道府県ID #{value.inspect} を指定すると400を返す" do
+                    get "/api/v1/hotels", params: {
+                        prefecture_ids: value
+                    }
+
+                    expect(response).to have_http_status(:bad_request)
+                end
+            end
+
+            it "48件以上の都道府県IDを指定すると400を返す" do
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: (1..48).to_a.join(",")
+                }
+
+                expect(response).to have_http_status(:bad_request)
+
+                expect(JSON.parse(response.body)).to eq(
+                    {
+                        "error" => "都道府県は最大47件まで指定できます"
+                    }
+                )
+            end
+
+            it "都道府県による絞り込み後にページネーションを適用する" do
+                get "/api/v1/hotels", params: {
+                    prefecture_ids: "#{chiba.id},#{tochigi.id}",
+                    page: 2
+                }
+
+                expect(response).to have_http_status(:ok)
+
+                json = JSON.parse(response.body)
+
+                expect(json.fetch("hotels")).to eq([])
+
+                expect(json.fetch("pagination")).to include(
+                    "current_page" => 2,
+                    "per_page" => 20,
+                    "total_count" => 2,
+                    "total_pages" => 1
+                )
+            end
+        end
+
         it "未ログインでも公開済みの宿のみ取得できる" do
             published_hotel = create_published_hotel(
                 price_summary: "1泊15,000円〜"

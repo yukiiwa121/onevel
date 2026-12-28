@@ -7,6 +7,7 @@ import Header from '../components/common/Header'
 import { getPublicHotels } from '../api/hotels'
 import type { PublicHotelListItem, HotelPagination, } from '../types/hotel'
 import { useDogBreeds } from '../hooks/useDogBreeds'
+import { usePrefectures } from '../hooks/usePrefectures'
 
 function SearchResultsPage() {
     const [searchParams, setSearchParams] = useSearchParams()
@@ -18,6 +19,14 @@ function SearchResultsPage() {
         errorMessage: dogBreedsErrorMessage,
         retry: retryDogBreeds,
     } = useDogBreeds()
+
+    // 都道府県マスタの取得
+    const {
+        prefectures,
+        isLoading: isPrefecturesLoading,
+        errorMessage: prefecturesErrorMessage,
+        retry: retryPrefectures,
+    } = usePrefectures()
 
     // 宿一覧の取得状態
     const [hotels, setHotels] = useState<PublicHotelListItem[]>([])
@@ -67,9 +76,37 @@ function SearchResultsPage() {
             dogBreedIds.length > 3
         )
 
+    // URLから都道府県IDを取得
+    const prefectureParam = searchParams.get('prefecture_ids')
+
+    const prefectureIds = useMemo(() => {
+        if (prefectureParam === null) return []
+
+        return [
+            ...new Set(
+                prefectureParam.split(',').map((id) =>
+                    Number(id.trim()),
+                ),
+            ),
+        ]
+    }, [prefectureParam])
+
+    // URLの都道府県IDを検証
+    const isInvalidPrefectureIds =
+        prefectureParam !== null &&
+        (
+            prefectureParam.split(',').some(
+                (id) => !/^[1-9][0-9]*$/.test(id.trim()),
+            ) ||
+            prefectureIds.some(
+                (id) => !Number.isSafeInteger(id) || id <= 0,
+            ) ||
+            prefectureIds.length > 47
+        )
+
     // 検索条件の有無
     const hasSearchConditions =
-        experienceIds.length > 0 || dogBreedParam !== null
+        experienceIds.length > 0 || dogBreedParam !== null || prefectureParam !== null
 
     const toggleExperience = (id: string) => {
         setSelectedIds((prev) =>
@@ -95,11 +132,12 @@ function SearchResultsPage() {
             return nextParams
         })
     }
-    // 犬種による再検索
-    const handleDogBreedSearch = () => {
+    // 犬種・都道府県による再検索
+    const handleSidebarSearch = () => {
         setSearchParams((prev) => {
             const nextParams = new URLSearchParams(prev)
 
+            // 犬種検索条件
             if (selectedDogBreedIds.length > 0) {
                 nextParams.set(
                     'dog_breed_ids',
@@ -107,6 +145,16 @@ function SearchResultsPage() {
                 )
             } else {
                 nextParams.delete('dog_breed_ids')
+            }
+
+            // 都道府県検索条件
+            if (selectedPrefectureIds.length > 0) {
+                nextParams.set(
+                    'prefecture_ids',
+                    selectedPrefectureIds.join(','),
+                )
+            } else {
+                nextParams.delete('prefecture_ids')
             }
 
             nextParams.delete('page')
@@ -146,6 +194,30 @@ function SearchResultsPage() {
         dogBreedIds.includes(breed.id),
     )
 
+    // 検索確定前の都道府県選択状態
+    const [selectedPrefectureIds, setSelectedPrefectureIds] =
+        useState<number[]>(
+            isInvalidPrefectureIds ? [] : prefectureIds,
+        )
+
+    // 前回のURLの都道府県パラメータ
+    const [previousPrefectureParam, setPreviousPrefectureParam] =
+        useState(prefectureParam)
+
+    // URLの都道府県条件が変更された場合に選択状態を同期
+    if (previousPrefectureParam !== prefectureParam) {
+        setPreviousPrefectureParam(prefectureParam)
+
+        setSelectedPrefectureIds(
+            isInvalidPrefectureIds ? [] : prefectureIds,
+        )
+    }
+
+    // 検索条件として確定した都道府県を取得
+    const selectedPrefectures = prefectures.filter((prefecture) =>
+        prefectureIds.includes(prefecture.id),
+    )
+
     // 公開済みの宿一覧を取得
     useEffect(() => {
         const controller = new AbortController()
@@ -159,12 +231,18 @@ function SearchResultsPage() {
                             '犬種IDの指定が正しくありません',
                         )
                     }
+                    if (isInvalidPrefectureIds) {
+                        throw new Error(
+                            '都道府県IDの指定が正しくありません',
+                        )
+                    }
 
                     const response = await getPublicHotels(
                         {
                             page,
                             experiences: experienceIds,
                             dog_breed_ids: dogBreedIds,
+                            prefecture_ids: prefectureIds,
                         },
                         controller.signal,
                     )
@@ -200,7 +278,7 @@ function SearchResultsPage() {
         return () => {
             controller.abort()
         }
-    }, [page, experienceIds, dogBreedIds, isInvalidDogBreedIds, retryCount])
+    }, [page, experienceIds, dogBreedIds, prefectureIds, isInvalidDogBreedIds, isInvalidPrefectureIds, retryCount,])
 
     // 宿詳細ページに引き継ぐURLパラメータ
     const detailSearch = searchParams.toString()
@@ -278,6 +356,21 @@ function SearchResultsPage() {
                     </div>
                 )}
 
+                {/* 選択済み都道府県 */}
+                {selectedPrefectures.length > 0 && (
+                    <div className="mb-4 flex flex-wrap gap-2">
+                        {selectedPrefectures.map((prefecture) => (
+                            <span
+                                key={prefecture.id}
+                                className="rounded-full bg-green-100
+                                        px-3 py-1 text-sm text-green-800"
+                            >
+                                {prefecture.name}
+                            </span>
+                        ))}
+                    </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
                     {/* 左側：検索サイドバー */}
                     <SearchSidebar
@@ -287,7 +380,13 @@ function SearchResultsPage() {
                         isDogBreedsLoading={isDogBreedsLoading}
                         dogBreedsErrorMessage={dogBreedsErrorMessage}
                         onRetryDogBreeds={retryDogBreeds}
-                        onSearch={handleDogBreedSearch}/>
+                        prefectures={prefectures}
+                        selectedPrefectureIds={selectedPrefectureIds}
+                        onPrefectureChange={setSelectedPrefectureIds}
+                        isPrefecturesLoading={isPrefecturesLoading}
+                        prefecturesErrorMessage={prefecturesErrorMessage}
+                        onRetryPrefectures={retryPrefectures}
+                        onSearch={handleSidebarSearch}/>
 
                     {/* 右側：宿一覧 */}
                     <div className="min-w-0">

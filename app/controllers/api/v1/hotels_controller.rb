@@ -20,6 +20,7 @@ module Api
                     )
                 end
 
+                # 犬種による絞り込み
                 if params.key?(:dog_breed_ids)
                     raw_ids = params[:dog_breed_ids]
 
@@ -55,6 +56,40 @@ module Api
                     dog_breeds.each do |dog_breed|
                         hotels = hotels.accepting_dog_breed(dog_breed)
                     end
+                end
+
+                # 都道府県による絞り込み
+                if params.key?(:prefecture_ids)
+                    raw_ids = params[:prefecture_ids]
+
+                    unless raw_ids.is_a?(String)
+                        return render json: {
+                            error: "都道府県IDの指定が正しくありません"
+                        }, status: :bad_request
+                    end
+
+                    prefecture_ids = raw_ids.split(",", -1).map(&:strip).uniq
+
+                    unless prefecture_ids.any? &&
+                        prefecture_ids.all? { |id| id.match?(/\A[1-9][0-9]{0,18}\z/) }
+                        return render json: {
+                            error: "都道府県IDの指定が正しくありません"
+                        }, status: :bad_request
+                    end
+
+                    if prefecture_ids.size > 47
+                        return render json: {
+                            error: "都道府県は最大47件まで指定できます"
+                        }, status: :bad_request
+                    end
+
+                    if Prefecture.where(id: prefecture_ids).count != prefecture_ids.size
+                        return render json: {
+                            error: "存在しない都道府県が指定されています"
+                        }, status: :bad_request
+                    end
+
+                    hotels = hotels.where(prefecture_id: prefecture_ids)
                 end
 
                 page = [ params[:page].to_s.to_i, 1 ].max
