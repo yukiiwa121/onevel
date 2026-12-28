@@ -250,13 +250,12 @@ function Header() {
                                                 </button>
 
                                              {/* 新規会員登録 */}
-                                              <button type="button"
-                                                      disabled
+                                              <Link to="/register" onClick={closeMenu}
                                                       className="w-full rounded-lg px-3 py-3
-                                                                  text-left text-sm font-medium text-green-800
-                                                                  disabled:cursor-not-allowed disabled:opacity-50">
+                                                                  text-sm font-medium text-green-800
+                                                                  transition-colors hover:bg-green-50">
                                                             新規会員登録
-                                              </button>
+                                              </Link>
 
                                               {/* ログイン */}
                                                 <Link to="/login" onClick={closeMenu}

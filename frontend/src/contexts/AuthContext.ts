@@ -4,6 +4,8 @@ import type {
     AuthUser,
     LoginCredentials,
     LoginResponse,
+    RegisterCredentials,
+    RegisterResponse,
 } from '../types/auth'
 
 //共通認証状態の型定義
@@ -16,6 +18,7 @@ export type AuthContextType = {
     hasLoggedOut: boolean
 
     login: (credentials: LoginCredentials) => Promise<LoginResponse>
+    register: (credentials: RegisterCredentials) => Promise<RegisterResponse>
     logout: () => Promise<void>
     refreshUser: () => Promise<void>
 }

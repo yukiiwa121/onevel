@@ -157,15 +157,14 @@ function DogProfileGuideModal({
                   {/* 操作ボタン */}
                   <div className="space-y-3">
                      {/* 新規会員登録 */}
-                     <button type="button"
-                             disabled
-                             className="w-full rounded-lg bg-green-700
-                                        px-4 py-3 font-semibold text-white
-                                        transition-colors hover:bg-green-800
-                                        disabled:cursor-not-allowed
-                                        disabled:opacity-50">
+                     <Link
+                            to="/register"
+                            onClick={onClose}
+                            className="block w-full rounded-lg bg-green-700
+                                        px-6 py-3 text-center font-medium text-white
+                                        transition-colors hover:bg-green-800">
                                     無料で会員登録する
-                     </button>
+                     </Link>
                     
                      {/* ログイン */}
                      <Link to="/login"

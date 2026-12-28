@@ -11,6 +11,7 @@ import HotelCreatePage from './pages/admin/HotelCreatePage'
 import HotelListPage from './pages/admin/HotelListPage'
 import HotelDetailPage from './pages/admin/HotelDetailPage'
 import HotelEditPage from './pages/admin/HotelEditPage'
+import RegisterPage from './pages/RegisterPage'
 
 function App() {
   return (
@@ -20,6 +21,7 @@ function App() {
       <Route path="/hotels" element={<SearchResultsPage />} />
       <Route path="/hotels/:id" element={<PublicHotelDetailPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route path="/forbidden" element={<ForbiddenPage />} />
 
       {/* 管理者専用ルート */}
