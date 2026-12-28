@@ -40,3 +40,25 @@ export type CsrfResponse = {
 export type ApiErrorResponse = {
     error: string
 }
+
+export type RegisterCredentials = {
+    name: string
+    email: string
+    password: string
+    password_confirmation: string
+}
+
+export type RegisterResponse = {
+    message: string
+    user: AuthUser
+}
+
+export type RegisterFieldError = {
+    field: string
+    message: string
+}
+
+export type RegisterErrorResponse = {
+    error: string
+    errors?: RegisterFieldError[]
+}

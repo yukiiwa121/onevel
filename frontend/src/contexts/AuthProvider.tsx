@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { AuthContext } from './AuthContext'
 import type { AuthContextType } from './AuthContext'
 
-import type { AuthUser, LoginCredentials, LoginResponse, }from '../types/auth'
-import { login as loginApi, logout as logoutApi, getCurrentUser, } from '../api/auth'
+import type { AuthUser, LoginCredentials, LoginResponse, RegisterCredentials, RegisterResponse,}from '../types/auth'
+import { login as loginApi, logout as logoutApi, getCurrentUser, register as registerApi,} from '../api/auth'
 
 import { useNavigate, useLocation } from 'react-router'
 
@@ -67,6 +67,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
         return data
     }
+    // 新規会員登録
+    const register = async (
+        credentials: RegisterCredentials
+    ): Promise<RegisterResponse> => {
+        const data = await registerApi(credentials)
+
+        setLogoutLocationKey(null)
+        setUser(data.user)
+        setAuthError(null)
+
+        return data
+    }
 
     //ログアウト処理
     const logout = async (): Promise<void> => {
@@ -107,6 +119,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         authError,
         hasLoggedOut,
         login,
+        register,
         logout,
         refreshUser,
     }
