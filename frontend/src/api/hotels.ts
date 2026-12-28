@@ -893,6 +893,14 @@ export async function getPublicHotels(
         )
     }
 
+    // 都道府県検索パラメータ
+    if (params.prefecture_ids?.length) {
+        searchParams.set(
+            'prefecture_ids',
+            params.prefecture_ids.join(','),
+        )
+    }
+
     const query = searchParams.toString()
 
     const endpoint = query
