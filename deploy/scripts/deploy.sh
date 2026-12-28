@@ -27,6 +27,12 @@ if [[ "$APP_HOST" != "onevel.jp" || -z "$LETSENCRYPT_EMAIL" ]]; then
 fi
 
 cd "$ROOT_DIR"
+exec 9< .
+flock -n 9 || { echo "Deployment already active." >&2; exit 1; }
+if [[ ! -e "$DEPLOY_STATE_FILE" && ( -e tmp/onevel-first.intent || -e tmp/onevel-first ) ]]; then
+  echo "Interrupted first launch. Inspect resume-first.sh progress." >&2
+  exit 1
+fi
 if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   echo "Refusing deployment from a dirty worktree." >&2
   exit 1
@@ -87,16 +93,7 @@ if [[ "$HAS_EXISTING_TABLES" == true ]]; then
 fi
 "${COMPOSE[@]}" run --rm web bundle exec rails db:prepare
 "${COMPOSE[@]}" up -d web nginx
-"${COMPOSE[@]}" run --rm certbot certonly \
-  --webroot \
-  --webroot-path /var/www/certbot \
-  --cert-name "$APP_HOST" \
-  --expand \
-  --domain "$APP_HOST" \
-  --domain "www.$APP_HOST" \
-  --email "$LETSENCRYPT_EMAIL" \
-  --agree-tos \
-  --non-interactive
+release_obtain_certificate
 "${COMPOSE[@]}" restart nginx
 "${COMPOSE[@]}" exec -T nginx nginx -t
 

@@ -20,7 +20,37 @@ Compose scopes named volumes and its network by project. The database port is no
 
 On EC2, copy `.env.production.example` to `.env.production`, set permissions to `600`, then fill in the values without printing them. Keep `.env.production`, private keys and database dumps out of Git. The current application code does not read Rails Credentials; do not copy the developer's ignored `config/master.key`. If encrypted credentials become necessary, create a production-only credentials key and encrypted file via an approved secret-management process.
 
-Generate `SECRET_KEY_BASE` once with `bin/rails secret`, store it only in `.env.production`, and preserve it across deploys. The password in `DATABASE_URL` must be URL-encoded and match `POSTGRES_PASSWORD`. `APP_HOST` is the domain without a scheme. Set distinct private image and backup buckets in `ap-northeast-1`. The app uses the EC2 instance role, not static AWS keys.
+Generate `SECRET_KEY_BASE` once using a cryptographically secure random generator, store it only in `.env.production`, and preserve it across deploys. The password in `DATABASE_URL` must be URL-encoded and match `POSTGRES_PASSWORD`. `APP_HOST` is the domain without a scheme. Set distinct private image and backup buckets in `ap-northeast-1`. The app uses the EC2 instance role, not static AWS keys.
+
+### Encrypted environment recovery copy
+
+Use age v1.4.0 or later with a post-quantum `age1pq...` recipient. Generate the identity on the operator Mac only; keep it mode `600` in a mode-`700` directory and back it up to an encrypted password manager or offline encrypted media. Never copy the identity to EC2, GitHub, chat or this repository. Transfer only the public recipient to EC2 and compare its SHA-256 fingerprint independently before encrypting anything.
+
+The live `/opt/onevel/.env.production` must be owned by `ec2-user`, mode `600`, and must never be printed or committed. Encrypt it on EC2 with the public recipient file:
+
+```sh
+umask 077
+age --encrypt \
+  --recipients-file /home/ec2-user/.onevel-secrets/production.pub \
+  --output /var/tmp/onevel-production-env.age \
+  /opt/onevel/.env.production
+sha256sum /var/tmp/onevel-production-env.age
+```
+
+Transfer only the `.age` ciphertext to the operator Mac. Compare its SHA-256 with the EC2 checksum, set the local ciphertext file mode to `600`, and store it separately from the private identity in an encrypted password manager or other encrypted backup. Do not store the only copy on EC2. Verify that the recipient fingerprint and ciphertext checksum are recorded alongside the backup, but never record any secret value.
+
+The operator should verify decryptability without displaying or writing plaintext:
+
+```sh
+age --decrypt \
+  --identity "$HOME/.config/age/onevel-production-identity.txt" \
+  --output /dev/null \
+  "$HOME/.onevel-secrets/onevel-production.env.age"
+```
+
+Successful exit confirms decryption; it does not print the environment. Keep the identity and ciphertext in separate protected locations. Whenever any environment value changes, create a new ciphertext, verify its checksum and decryptability, and replace the stored backup only after the new copy has been verified.
+
+Before recovery, verify the AWS account's Session Manager logging preferences. AWS recommends disabling terminal echo before reading a sensitive value (`stty -echo; read ...; stty echo`) so entered values are not displayed in session logs. Never type a secret into a Run Command parameter, command argument, shell history, or chat. If secure non-echoing entry cannot be confirmed for the active session, stop and use an approved secure recovery channel. After restoring an environment file, reapply owner `ec2-user`, mode `600`, and immediately create and verify a fresh encrypted recovery copy.
 
 Scope image access to the image bucket's object ARN for `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`. For the backup bucket, `backup.sh` uses `aws s3 cp - s3://...` (standard input). The AWS CLI transfer manager performs PutObject or the CreateMultipartUpload/UploadPart/CompleteMultipartUpload sequence; these write operations are authorized by `s3:PutObject`. It aborts a failed multipart transfer using `s3:AbortMultipartUpload`. Its ordinary one-shot upload does not list uploaded parts or enumerate incomplete uploads, so do not grant `s3:ListMultipartUploadParts` or `s3:ListBucketMultipartUploads`. Those actions are needed only if a future workflow explicitly calls ListParts or ListMultipartUploads (for example, custom resume or operator cleanup).
 
@@ -139,6 +169,43 @@ cp .env.production.example .env.production
 chmod 600 .env.production
 # Edit .env.production without printing its values.
 ```
+
+### Resume the interrupted first launch
+
+Only use this procedure after separate production approval. It targets the original ac218c9 deployment and its specific PostgreSQL container. Keep the existing environment file (owned by the operator, mode 600), project and volumes. Stop concurrent deployment, renewal and rollback jobs. Check DNS for both names, available memory and disk, IMDS firewall rules and subnet availability (172.30.244.0/24). The new IPv4 public bridge belongs to Nginx alone.
+
+The only accepted application delta from ac218c9 is the exact file modes and blob IDs reviewed at `f6ebb704edb379c1dec90fd6903e438c8041f26e` (public hotel and experience reads, React UI and request specs). Keep both commits available locally. Review the six deployment files in the approved commit separately. Compose is pinned to blob `1c9fa29052fbfff7c8d2b75b87b18150ae85cb69`. Stop for a new review if either comparison fails.
+
+Use a private operator-owned checkout, including an operator-owned tmp directory without group or other write access. Export `EXPECTED_STS_ROLE` from the approved infrastructure inventory in the form `arn:aws:sts::<account-id>:assumed-role/<role-name>`, without a session suffix. Do not derive the expected role from the observed identity. Preload the approved Certbot image with Python, verify Nginx has curl and sha256sum, and check noninteractive sudo access to `/usr/sbin/nft -nn -y list chain inet onevel_imds forward`. Use the same role and SHA for all steps.
+
+On Linux with Bash, flock and GNU coreutils, set SHA to the full approved merged commit. Use a clean shell without Compose variable overrides. Review the diff against ac218c9, including database settings in Compose. Confirm both target tags are unused before building. If images already exist, verify their build provenance separately and skip completed builds. Never retag an older image.
+
+```bash
+set -eu
+cd /opt/onevel
+test "$(git rev-parse HEAD)" = "${SHA:?approved SHA required}"
+changes=$(git status --porcelain --untracked-files=all)
+test -z "$changes"
+for service in web nginx; do
+  docker build -f Dockerfile.production --target "$service" \
+    --label "org.opencontainers.image.revision=$SHA" -t "onevel/$service:$SHA" .
+done
+deploy/scripts/resume-first.sh update "$SHA"
+```
+
+1. Update checks the old running pair, image revisions, DB health, volume, TCP authentication, four schema fingerprints, migration history and master data. Only web and Nginx are replaced. Skip the S3 backup only for this unchanged DB with zero users and hotels, no schema changes and no preparation or seeding. Normal Rails and Solid Queue writes remain possible. Any mismatch requires investigation. Never switch automatically to deploy.sh.
+2. Verify the original DB container and volume, IMDS denial from Nginx and Certbot, Rails role access, only ports 80/443 exposed and external HTTP reachability. Run `deploy/scripts/resume-first.sh challenge "$SHA"`. Challenge, certificate and finish each check the nftables chain, fixed Rails IP, separate Nginx and Certbot connection timeouts with an increased DROP counter for each, and the Rails STS caller ARN using instance profile credentials. The Certbot probe overrides the entrypoint and never requests a certificate. If isolation fails or a serious exposure is suspected, immediately stop public ingress with `docker compose -p onevel --env-file .env.production -f compose.production.yml stop nginx`, verify both public ports are closed and escalate. Leave PostgreSQL and all volumes intact. Require separate approval before reopening.
+3. From an independent client GET `http://onevel.jp/.well-known/acme-challenge/onevel-<SHA>-apex` and `http://www.onevel.jp/.well-known/acme-challenge/onevel-<SHA>-www`. Require direct 200 responses without redirects. Transfer the exact 48-character bodies as APEX and WWW respectively. Check existing certificate files and issuance limits before running `deploy/scripts/resume-first.sh certificate "$SHA" "$APEX" "$WWW"`. This requests both names only if no certificate exists, restarts Nginx and checks trusted HTTPS and redirects.
+4. Independently verify TLS trust and both names, redirects with query strings, SPA assets, APIs, secure cookies, CSRF, unauthenticated admin rejection and IMDS isolation. Only then run `deploy/scripts/resume-first.sh finish "$SHA" --external-https-and-security-verified`. The finish flag attests to these independent external checks. Only finish publishes the first state with an empty previous value.
+5. Stop on any failure. Never manufacture state, clear a failed check or roll back without a successful release.
+
+#### Interrupted stages
+
+Keep the ignored mode-600 files `tmp/onevel-first.intent` and `tmp/onevel-first` across sessions. The intent records the verified starting identity before replacement. Only completed stages advance progress by atomic rename. The checksum detects damage. It does not protect against a compromised operator. Do not clean tmp during launch. Run only one operation at a time. Deploy and resume lock the checkout directory. Keep renewal and rollback jobs suspended.
+
+- Without completed progress, retry update only after inspecting the original pair or both matching replacements with an intact intent. Mixed pairs, missing evidence or changed identities require manual investigation.
+- After update, retry challenge if interrupted. Fetch fresh external bodies after regeneration. Once challenge succeeds preserve both files until finish. Retry certificate with the same externally verified bodies. A complete pair is reused. Partial files, an invalid chain or missing proofs require investigation before any new issuance.
+- After certificate, repeat independent checks and retry finish if the formal state is absent. The first successful hard link to `.deploy-state` is authoritative even when progress cleanup fails. If state exists, stop and inspect it. Never restart first launch.
 
 ### Build and deploy
 
