@@ -372,6 +372,7 @@ module Api
             ensure
             io.rewind
         end
+    end
 
         def prepare_photo!(
             dog_profile,
@@ -454,7 +455,6 @@ module Api
                     ]
                 }, status: :service_unavailable
             end
-        end
     end
   end
 end
