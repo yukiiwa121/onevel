@@ -2,13 +2,18 @@ import { useEffect, useState } from 'react'
 import Header from '../components/common/Header'
 import DogProfileCard from '../components/dogProfiles/DogProfileCard'
 import DogProfileDetail from '../components/dogProfiles/DogProfileDetail'
+import DogProfileForm from '../components/dogProfiles/DogProfileForm'
 import {
     getDogProfiles,
+    createDogProfile,
+    updateDogProfile,
     DogProfileApiError,
 } from '../api/dogProfiles'
-import type { DogProfile } from '../types/dogProfile'
+import type { DogProfile, DogProfileFormData, } from '../types/dogProfile'
 
 const MAX_DOGS = 3
+
+type ViewMode = 'detail' | 'create' | 'edit'
 
 function DogProfilesPage() {
     const [dogProfiles, setDogProfiles] =
@@ -25,6 +30,12 @@ function DogProfilesPage() {
 
     const [retryCount, setRetryCount] =
         useState(0)
+    
+    const [viewMode, setViewMode] =
+        useState<ViewMode>('detail')
+    
+    const [successMessage, setSuccessMessage] =
+        useState('')
 
     // 愛犬プロフィール一覧取得
     useEffect(() => {
@@ -95,12 +106,97 @@ function DogProfilesPage() {
 
     // 愛犬切り替え
     function handleSelectDog(id: number) {
-        setSelectedId(id)
+       if (viewMode !== 'detail') {
+        return
+       } 
+       setSelectedId(id)
+       setSuccessMessage('')
     }
 
     // 一覧取得の再試行
     function handleRetry() {
         setRetryCount((previous) => previous + 1)
+    }
+
+    // 新規登録フォーム表示
+    function handleCreateDog() {
+        if (!canAddDog || viewMode !== 'detail') {
+            return
+        }
+        setSuccessMessage('')
+        setViewMode('create')
+    }
+
+    // 編集フォーム表示
+    function handleEditDog() {
+        if (!selectedDogProfile || viewMode !== 'detail') {
+            return
+        }
+
+        setSuccessMessage('')
+        setViewMode('edit')
+    }
+
+    //フォームのキャンセル
+    function handleCancelForm() {
+        setViewMode('detail')
+    }
+
+    // 愛犬プロフィール保存
+    async function handleSaveDog(
+        data: DogProfileFormData,
+    ): Promise<void> {
+        if (viewMode === 'create' && !canAddDog) {
+            throw new Error(
+                '愛犬プロフィールは最大3頭まで登録できます',
+            )
+        }
+
+        if (viewMode === 'edit' && !selectedDogProfile) {
+            throw new Error(
+                '編集対象の愛犬が見つかりません',
+            )
+        }
+
+        const response =
+            viewMode === 'edit' && selectedDogProfile
+                ? await updateDogProfile(
+                    selectedDogProfile.id,
+                    data,
+                )
+                : await createDogProfile(data)
+
+        const savedProfile = response.dog_profile
+
+        // 写真変更時は新しい画像URLで再取得
+        const updatedProfile: DogProfile = {
+            ...savedProfile,
+            photo_url:
+                savedProfile.photo_url && data.photo
+                    ? `${savedProfile.photo_url}?v=${Date.now()}`
+                    : savedProfile.photo_url,
+        }
+
+        setDogProfiles((previous) => {
+            const exists = previous.some(
+                (profile) =>
+                    profile.id === updatedProfile.id,
+            )
+
+            if (exists) {
+                return previous.map((profile) =>
+                    profile.id === updatedProfile.id
+                        ? updatedProfile
+                        : profile,
+                )
+            }
+
+            return [...previous, updatedProfile]
+        })
+
+        setSelectedId(updatedProfile.id)
+        setSuccessMessage(response.message)
+        setViewMode('detail')
     }
 
     return (
@@ -127,6 +223,19 @@ function DogProfilesPage() {
                         愛犬の情報や旅行メモを管理できます。
                     </p>
                 </div>
+
+                {/* 保存成功メッセージ */}
+                {successMessage && (
+                    <div
+                        role="status"
+                        className="mb-6 rounded-xl border
+                                border-green-200 bg-white
+                                p-4 text-sm font-medium
+                                text-green-700"
+                    >
+                        {successMessage}
+                    </div>
+                )}
 
                 {/* ローディング */}
                 {isLoading ? (
@@ -197,10 +306,11 @@ function DogProfilesPage() {
                         </div>
 
                         {/* 愛犬切り替えカード */}
-                        <div
-                            className="grid grid-cols-2
+                        <fieldset
+                            disabled={viewMode !== 'detail'}
+                            className="grid min-w-0 grid-cols-2
                                        gap-3 sm:grid-cols-3
-                                       sm:gap-4"
+                                       sm:gap-4 disabled:opacity-60"
                         >
                             {dogProfiles.map((profile) => (
                                 <DogProfileCard
@@ -217,7 +327,8 @@ function DogProfilesPage() {
                             {canAddDog && (
                                 <button
                                     type="button"
-                                    disabled
+                                    onClick={handleCreateDog}
+                                    disabled={viewMode !== 'detail'}
                                     className="flex min-h-44
                                                flex-col items-center
                                                justify-center gap-3
@@ -257,19 +368,34 @@ function DogProfilesPage() {
                                     </span>
                                 </button>
                             )}
-                        </div>
+                        </fieldset>
 
-                        {/* 選択中の愛犬の詳細 */}
+                        {/* 愛犬の詳細・新規登録・編集フォーム */}
                         <div className="mt-8">
-                            {selectedDogProfile ? (
+                            {viewMode === 'create' ? (
+                                <DogProfileForm
+                                    key="create"
+                                    dogProfile={null}
+                                    onSubmit={handleSaveDog}
+                                    onCancel={handleCancelForm}
+                                />
+                            ) : viewMode === 'edit' && selectedDogProfile ? ( 
+                                <DogProfileForm
+                                    key={`edit-${selectedDogProfile.id}`}
+                                    dogProfile={selectedDogProfile}
+                                    onSubmit={handleSaveDog}
+                                    onCancel={handleCancelForm}
+                                />
+                            ): selectedDogProfile ?(
                                 <DogProfileDetail
                                     key={selectedDogProfile.id}
                                     dogProfile={selectedDogProfile}
-                                    onEdit={() => {}}
-                                    onDelete={() => {}}
+                                    onEdit={handleEditDog}
+                                    onDelete={()=>{}}
                                     isDeleting={false}
                                 />
                             ) : (
+
                                 /* 愛犬未登録 */
                                 <div
                                     className="rounded-2xl
