@@ -181,7 +181,7 @@ function HotelEditContent({ hotelId }: HotelEditContentProps) {
         masterData !== null
 
     return (
-        <div className="flex min-h-svh flex-col bg-green-50">
+        <div className="flex min-h-svh flex-col bg-onevel-cream">
             <Header />
 
             <main className="mx-auto w-full max-w-5xl flex-1

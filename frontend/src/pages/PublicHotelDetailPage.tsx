@@ -120,7 +120,7 @@ function PublicHotelDetailContent({
         : []
 
     return (
-        <div className="min-h-screen bg-green-50">
+        <div className="min-h-screen bg-onevel-cream">
             <Header />
 
             <main className="mx-auto w-full max-w-7xl px-4 pt-6 pb-28

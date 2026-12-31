@@ -175,7 +175,7 @@ function RegisterPage() {
     // 認証状態の確認中
     if (isLoading) {
         return (
-            <div className="min-h-screen bg-green-50">
+            <div className="min-h-screen bg-onevel-cream">
                 <Header />
                 <main className="pt-32 text-center">
                     <p>読み込み中...</p>
@@ -187,7 +187,7 @@ function RegisterPage() {
     // 認証状態の取得失敗
     if (authError) {
         return (
-            <div className="min-h-screen bg-green-50">
+            <div className="min-h-screen bg-onevel-cream">
                 <Header />
                 <main className="pt-32 text-center">
                     <p className="mb-4 text-red-600">
@@ -221,7 +221,7 @@ function RegisterPage() {
     }
 
     return (
-        <div className="min-h-screen bg-green-50">
+        <div className="min-h-screen bg-onevel-cream">
             <Header />
 
             <main className="px-4 pb-16 pt-28">

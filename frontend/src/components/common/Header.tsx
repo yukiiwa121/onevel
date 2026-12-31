@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import DogProfileGuideModal from './DogprofileGuideModal'
 
-function Header() {
+type HeaderProps = { transparent?: boolean }
+function Header({transparent = false }: HeaderProps) {
     const { user, isAuthenticated, isAdmin, isLoading, authError, refreshUser, logout, } = useAuth()
     const isMember = user?.role === 'member'
     const isOperator = user?.role === 'operator'
@@ -124,12 +125,22 @@ function Header() {
     }, [isMenuVisible])
 
     return (
-        <header className="relative z-40 bg-white px-3 py-3 shadow-sm sm:px-5">
-            <div className="flex items-center justify-between gap-3">
+        <header className={`z-40 px-4 py-3 sm:px-6 lg:px-8
+                        ${transparent
+                            ? 'absolute inset-x-0 top-0 bg-transparent'
+                            : 'relative border-b border-onevel-primary/10 bg-white'
+                        }`}>
+            <div className="flex w-full items-center justify-between gap-3">
 
                 {/* OneVelのロゴ */}
-                <Link to="/" className="shrink-0 text-2xl font-bold text-green-800">
-                    OneVel
+                <Link to="/" className="shrink-0">
+                    <img
+                        src={transparent
+                                ? '/images/onevel-header-clear.png'
+                                :'/images/onevel-header.png'
+                        }
+                        alt="OneVel"
+                        className="h-10 w-auto object-contain sm:h-12"/>
                 </Link>
 
                 {/* ヘッダー右側 */}
@@ -137,15 +148,21 @@ function Header() {
 
                     {/* 認証情報 */}
                     {isLoading ? (
-                        <div role="status"
-                             className="flex min-w-0 items-center gap-2 text-sm text-gray-500">
-                         <span aria-hidden="true"
-                              className="h-4 w-4 shrink-0 animate-spin rounded-full
-                                         border-2 border-green-200 border-t-green-700"/>
-                         <span className="truncate">確認中...</span>
+                        <div
+                            role="status"
+                            className={`flex min-w-0 items-center gap-2 text-sm
+                                        ${transparent ? 'text-white' : 'text-gray-500'}`}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0 animate-spin rounded-full
+                                        border-2 border-green-200 border-t-green-700"
+                            />
+                            <span className="truncate">確認中...</span>
                         </div>
                     ) : authError ? (
-                        <div className="flex min-w-0 flex-col items-end gap-1">
+                        <div className={`flex min-w-0 flex-col items-end gap-1
+                                        ${transparent ? 'rounded-lg bg-white/95 p-2' : ''}`}>
                             {/* エラーメッセージ */}
                             <span role="alert" className="text-xs font-medium text-red-700">
                                 認証確認エラー
@@ -175,10 +192,13 @@ function Header() {
                                     管理者
                                 </span>)}
                             {/* ユーザー名 */ }
-                            <span title={user.name}
-                                  className="min-w-0 max-w-24 truncate text-sm font-medium 
-                                             text-green-800 sm:max-w-40 lg:max-w-56">
-                             {user.name}
+                            <span
+                                title={user.name}
+                                className={`min-w-0 max-w-24 truncate text-sm font-medium
+                                            sm:max-w-40 lg:max-w-56
+                                            ${transparent ? 'text-white' : 'text-green-800'}`}
+                            >
+                                {user.name}
                             </span>
                         </div>
                     ) : null }
@@ -192,10 +212,14 @@ function Header() {
                      aria-label={isMenuVisible ? 'メニューを閉じる' : 'メニューを開く'}
                      aria-expanded={isMenuVisible}
                      aria-controls={ isMenuVisible ? 'header-menu' : undefined }
-                     className="flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 sm:px-3 text-green-800
-                               transition-colors hover:bg-green-50 focus-visible:outline-2
-                               focus-visible:outline-green-700 disabled:cursor-not-allowed
-                               disabled:opacity-50 disabled:hover:bg-transparent">
+                     className={`flex shrink-0 flex-col items-center gap-1 rounded-lg px-2 py-2 sm:px-3
+                               transition-colors focus-visible:outline-2
+                               disabled:cursor-not-allowed
+                               disabled:opacity-50 disabled:hover:bg-transparent
+                               ${transparent
+                                    ?'text-white hover:bg-white/15 focus-visible:outline-white'
+                                    :'text-green-800 hover:bg-green-50 focus-visible:outline-green-700'
+                               }`}>
                        <svg
                          xmlns="http://www.w3.org/2000/svg"
                          className="h-7 w-7"

@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 
 function HotelsPage() {
     return (
-        <div className="min-h-screen bg-green-50">
+        <div className="min-h-screen bg-onevel-cream">
          <header className="bg-white px-8 py-5 shadow-sm">
             <Link to="/" className="text-2xl font-bold text-green-800">
              OneVel

@@ -6,7 +6,7 @@ function AdminRoute() {
     //認証状態の確認中
     if (isLoading) {
         return (
-            <div className="flex min-h-svh flex-col items-center justify-center bg-green-50 px-6"
+            <div className="flex min-h-svh flex-col items-center justify-center bg-onevel-cream px-6"
                  role="status"
                  aria-live="polite">
                     <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4
@@ -24,7 +24,7 @@ function AdminRoute() {
     //認証状態の確認に失敗した場合
     if (authError) {
         return (
-            <div className="flex min-h-svh items-center justify-center bg-green-50 px-6">
+            <div className="flex min-h-svh items-center justify-center bg-onevel-cream px-6">
                 <div className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-sm">
                     <h1 className="mb-4 text-xl font-bold text-green-800">
                         認証状態を確認できませんでした
