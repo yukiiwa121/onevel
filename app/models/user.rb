@@ -1,5 +1,6 @@
 class User < ApplicationRecord
     has_secure_password
+    has_many :dog_profiles, dependent: :destroy
 
     enum :role, {
         member: 0,

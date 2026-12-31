@@ -272,13 +272,12 @@ function Header() {
                                          <nav aria-label="一般会員のメニュー"
                                               className="flex flex-col divide-y divide-green-100">
                                                 {/* 愛犬プロフィール */ }
-                                                   <button type="button"
-                                                           disabled
+                                                   <Link to="/dog-profiles"
+                                                         onClick={closeMenu}
                                                            className="w-full rounded-lg px-3 py-3
-                                                                      text-left text-sm font-medium text-green-800
-                                                                      disabled:cursor-not-allowed disabled:opacity-50">
+                                                                      text-left text-sm font-medium text-green-800">
                                                                     愛犬プロフィール
-                                                    </button>
+                                                    </Link>
                                                 {/* ログアウト */ }
                                                   <button type="button"
                                                           onClick={handleLogout}
@@ -310,15 +309,6 @@ function Header() {
 
                                                             管理者ダッシュボード
                                                     </Link>
-
-                                                    {/* 宿新規登録 */}
-                                                    <button type="button"
-                                                            disabled
-                                                            className="w-full rounded-lg px-3 py-3
-                                                                       text-left text-sm font-medium text-green-800
-                                                                       disabled:cursor-not-allowed disabled:opacity-50">
-                                                            宿新規登録
-                                                    </button>
 
                                                     {/* ログアウト */ }
                                                     <button type="button"
