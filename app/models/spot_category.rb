@@ -7,7 +7,7 @@ class SpotCategory < ApplicationRecord
             presence: true,
             uniqueness: true,
             format: { with: /\A[a-z0-9]+(?:_[a-z0-9]+)*\z/ }
-            
+
   validates :icon, presence: true
 
   validates :color,

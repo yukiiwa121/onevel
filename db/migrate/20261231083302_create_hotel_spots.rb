@@ -8,6 +8,6 @@ class CreateHotelSpots < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :hotel_spots, [:hotel_id, :spot_id], unique: true
+    add_index :hotel_spots, [ :hotel_id, :spot_id ], unique: true
   end
 end

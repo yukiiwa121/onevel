@@ -914,6 +914,167 @@ RSpec.describe "Public Hotels API", type: :request do
     end
 
     describe "GET /api/v1/hotels/:id" do
+        context "周辺スポットの取得" do
+            let(:hotel) { create_published_hotel }
+
+            let(:spot_category) do
+                SpotCategory.create!(
+                    name: "ドッグラン",
+                    slug: "dog_run",
+                    icon: "dog",
+                    color: "#43836a",
+                    sort_order: 1
+                )
+            end
+
+            let(:park_category) do
+                SpotCategory.create!(
+                    name: "公園・散策スポット",
+                    slug: "park",
+                    icon: "trees",
+                    color: "#43836a",
+                    sort_order: 2
+                )
+            end
+
+            let(:first_spot) do
+                Spot.create!(
+                    name: "森のドッグラン",
+                    prefecture: prefecture,
+                    spot_category: spot_category,
+                    published: true
+                )
+            end
+
+            let(:second_spot) do
+                Spot.create!(
+                    name: "湖畔の公園",
+                    prefecture: prefecture,
+                    spot_category: park_category,
+                    published: true
+                )
+            end
+
+            let(:unpublished_spot) do
+                Spot.create!(
+                    name: "非公開ドッグラン",
+                    prefecture: prefecture,
+                    spot_category: spot_category,
+                    published: false
+                )
+            end
+
+            let(:unrelated_spot) do
+                Spot.create!(
+                    name: "未関連のドッグラン",
+                    prefecture: prefecture,
+                    spot_category: spot_category,
+                    published: true
+                )
+            end
+
+            it "関連付け済みの公開スポットのみを表示順に取得できる" do
+                unrelated_spot
+
+                hotel.hotel_spots.create!(
+                    spot: first_spot,
+                    sort_order: 2
+                )
+
+                hotel.hotel_spots.create!(
+                    spot: second_spot,
+                    sort_order: 0
+                )
+
+                hotel.hotel_spots.create!(
+                    spot: unpublished_spot,
+                    sort_order: 1
+                )
+
+                get "/api/v1/hotels/#{hotel.id}"
+
+                expect(response).to have_http_status(:ok)
+
+                spots = JSON.parse(response.body)
+                            .fetch("hotel")
+                            .fetch("spots")
+
+                expect(spots).to eq([
+                    {
+                        "id" => second_spot.id,
+                        "name" => second_spot.name,
+                        "spot_category" => {
+                            "icon" => park_category.icon,
+                            "color" => park_category.color
+                        }
+                    },
+                    {
+                        "id" => first_spot.id,
+                        "name" => first_spot.name,
+                        "spot_category" => {
+                            "icon" => spot_category.icon,
+                            "color" => spot_category.color
+                        }
+                    }
+                ])
+            end
+
+            it "sort_orderが同じ場合は関連付けID順に取得できる" do
+                hotel.hotel_spots.create!(
+                    spot: second_spot,
+                    sort_order: 0
+                )
+
+                hotel.hotel_spots.create!(
+                    spot: first_spot,
+                    sort_order: 0
+                )
+
+                get "/api/v1/hotels/#{hotel.id}"
+
+                expect(response).to have_http_status(:ok)
+
+                spots = JSON.parse(response.body)
+                            .fetch("hotel")
+                            .fetch("spots")
+
+                expect(spots.pluck("id")).to eq(
+                    [ second_spot.id, first_spot.id ]
+                )
+            end
+
+            it "関連付けがない場合は空配列を返す" do
+                unrelated_spot
+
+                get "/api/v1/hotels/#{hotel.id}"
+
+                expect(response).to have_http_status(:ok)
+
+                expect(
+                    JSON.parse(response.body)
+                        .fetch("hotel")
+                        .fetch("spots")
+                ).to eq([])
+            end
+
+            it "関連付け済みのスポットがすべて非公開の場合は空配列を返す" do
+                hotel.hotel_spots.create!(
+                    spot: unpublished_spot,
+                    sort_order: 0
+                )
+
+                get "/api/v1/hotels/#{hotel.id}"
+
+                expect(response).to have_http_status(:ok)
+
+                expect(
+                    JSON.parse(response.body)
+                        .fetch("hotel")
+                        .fetch("spots")
+                ).to eq([])
+            end
+        end
+
         it "未ログインでも公開済みの宿詳細と関連データを取得できる" do
             hotel = create_published_hotel(
                 price_summary: "1泊15,000円〜",
