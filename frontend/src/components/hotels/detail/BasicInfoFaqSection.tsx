@@ -2,6 +2,7 @@ import DetailSection from './DetailSection'
 import DetailItem from './DetailItem'
 import DetailExternalLink from './DetailExternalLink'
 import type { PublicHotelDetail } from '../../../types/hotel'
+import SpotCategoryIcon from '../../common/SpotCategoryIcon'
 
 type BasicInfoFaqSectionProps = {
     hotel: PublicHotelDetail
@@ -43,6 +44,39 @@ function BasicInfoFaqSection({
                             label="駐車場"
                             value={hotel.parking_info}
                         />
+
+                        {/* 周辺スポット */}
+                        {hotel.spots.length > 0 && (
+                            <div className="border-b border-gray-100 py-3">
+                                <dt className="mb-2 text-sm
+                                            font-medium text-gray-500">
+                                    周辺スポット
+                                </dt>
+
+                                <dd>
+                                    <ul className="space-y-2">
+                                        {hotel.spots.map((spot) => (
+                                            <li
+                                                key={spot.id}
+                                                className="flex items-center gap-2
+                                                        text-sm text-gray-900"
+                                            >
+                                                <SpotCategoryIcon
+                                                    icon={spot.spot_category.icon}
+                                                    color={spot.spot_category.color}
+                                                    size={20}
+                                                    className="shrink-0"
+                                                />
+
+                                                <span className="min-w-0 break-words">
+                                                    {spot.name}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </dd>
+                            </div>
+                        )}
 
                         <div className="border-b
                                         border-gray-100 py-3">

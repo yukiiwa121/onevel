@@ -89,6 +89,18 @@ export function buildHotelFormData(
         String(data.published),
     )
 
+    // 周辺スポット
+    if (data.spot_ids.length === 0) {
+        formData.append('hotel[spot_ids]', '')
+    } else {
+        data.spot_ids.forEach((spotId) => {
+            formData.append(
+                'hotel[spot_ids][]',
+                String(spotId),
+            )
+        })
+    }
+
     // 体験カテゴリー
     data.hotel_experiences.forEach((experience, index) => {
         const prefix = `hotel[hotel_experiences][${index}]`
@@ -288,6 +300,7 @@ export function convertHotelDetailToFormData(
     hotel: HotelDetail,
 ): HotelEditFormData {
     return {
+        spot_ids: [...hotel.spot_ids],
         // 基本情報
         name: hotel.name,
         prefecture_id: String(hotel.prefecture_id),

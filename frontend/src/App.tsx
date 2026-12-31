@@ -14,6 +14,9 @@ import HotelEditPage from './pages/admin/HotelEditPage'
 import RegisterPage from './pages/RegisterPage'
 import DogProfilesPage from './pages/DogProfilesPage'
 import MemberRoute from './components/auth/MemberRoute'
+import SpotListPage from './pages/admin/SpotListPage'
+import SpotCreatePage from './pages/admin/SpotCreatePage'
+import SpotEditPage from './pages/admin/SpotEditPage'
 
 function App() {
   return (
@@ -38,11 +41,18 @@ function App() {
       <Route path="/admin" element={<AdminRoute />}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<DashboardPage />} />
+
+          {/* 宿管理 */}
           <Route path="hotels" element={<HotelListPage />} />
           <Route path="hotels/new" element={<HotelCreatePage />} />
           <Route path="hotels/:id" element={<HotelDetailPage />} />
           <Route path="hotels/:id/edit" element={<HotelEditPage />} />
-      </Route> 
+
+          {/* 周辺スポット管理 */}
+          <Route path="spots" element={<SpotListPage />} />
+          <Route path="spots/new" element={<SpotCreatePage />} />
+          <Route path="spots/:id/edit" element={<SpotEditPage />} />
+      </Route>
     </Routes>
   )
 }
