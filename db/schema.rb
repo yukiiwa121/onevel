@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_104116) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_083302) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -126,6 +126,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_104116) do
     t.check_constraint "sort_order >= 1", name: "hotel_images_sort_order_check"
   end
 
+  create_table "hotel_spots", force: :cascade do |t|
+    t.bigint "hotel_id", null: false
+    t.bigint "spot_id", null: false
+    t.integer "sort_order", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["hotel_id", "spot_id"], name: "index_hotel_spots_on_hotel_id_and_spot_id", unique: true
+    t.index ["hotel_id"], name: "index_hotel_spots_on_hotel_id"
+    t.index ["spot_id"], name: "index_hotel_spots_on_spot_id"
+  end
+
   create_table "hotels", force: :cascade do |t|
     t.bigint "prefecture_id", null: false
     t.string "name", null: false
@@ -168,6 +179,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_104116) do
     t.check_constraint "region = ANY (ARRAY[0, 1, 2, 3, 4, 5, 6, 7])", name: "prefectures_region_check"
   end
 
+  create_table "spot_categories", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.string "icon", null: false
+    t.string "color", null: false
+    t.integer "sort_order", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_spot_categories_on_name", unique: true
+    t.index ["slug"], name: "index_spot_categories_on_slug", unique: true
+  end
+
+  create_table "spots", force: :cascade do |t|
+    t.bigint "prefecture_id", null: false
+    t.bigint "experience_id"
+    t.bigint "spot_category_id", null: false
+    t.string "name", null: false
+    t.string "address"
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.text "description"
+    t.string "website_url"
+    t.boolean "published", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["experience_id"], name: "index_spots_on_experience_id"
+    t.index ["prefecture_id"], name: "index_spots_on_prefecture_id"
+    t.index ["spot_category_id"], name: "index_spots_on_spot_category_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "name", null: false
     t.string "email", null: false
@@ -190,5 +231,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_104116) do
   add_foreign_key "hotel_faqs", "hotels"
   add_foreign_key "hotel_images", "experiences"
   add_foreign_key "hotel_images", "hotels"
+  add_foreign_key "hotel_spots", "hotels"
+  add_foreign_key "hotel_spots", "spots"
   add_foreign_key "hotels", "prefectures"
+  add_foreign_key "spots", "experiences"
+  add_foreign_key "spots", "prefectures"
+  add_foreign_key "spots", "spot_categories"
 end

@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import type { DogBreed } from '../../types/master'
+import DogBreedOptions from './DogBreedOptions'
 
 type DogBreedSelectorProps = {
     dogBreeds: DogBreed[]
@@ -170,14 +171,7 @@ function DogBreedSelector({
                             犬種を選択してください
                         </option>
 
-                        {availableBreeds.map((breed) => (
-                            <option
-                                key={breed.id}
-                                value={breed.id}
-                            >
-                                {breed.name}
-                            </option>
-                        ))}
+                        <DogBreedOptions dogBreeds={availableBreeds} />
                     </select>
                 </div>
 
