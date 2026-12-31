@@ -6,6 +6,8 @@ import type {
     ExperienceWithHotelCount,
     DogBreed,
     HotelMasterData,
+    SpotCategory,
+    SpotMasterData,
 } from '../types/master'
 
 // 地方区分
@@ -132,6 +134,25 @@ function isDogBreed(
         isValidId(value.id) &&
         isNonEmptyString(value.name) &&
         isDogSize(value.size)
+    )
+}
+
+// スポットカテゴリーデータの検証
+function isSpotCategory(
+    value: unknown,
+): value is SpotCategory {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        isNonEmptyString(value.name) &&
+        isNonEmptyString(value.slug) &&
+        /^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(value.slug) &&
+        isNonEmptyString(value.icon) &&
+        typeof value.color === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(value.color) &&
+        typeof value.sort_order === 'number' &&
+        Number.isSafeInteger(value.sort_order) &&
+        value.sort_order >= 0
     )
 }
 
@@ -279,5 +300,39 @@ export async function getHotelMasterData(
         prefectures,
         experiences,
         dog_breeds,
+    }
+}
+
+// スポットカテゴリー一覧の取得
+export function getSpotCategories(
+    signal?: AbortSignal,
+): Promise<SpotCategory[]> {
+    return fetchMasterData(
+        '/api/v1/spot_categories',
+        'spot_categories',
+        'スポットカテゴリー',
+        isSpotCategory,
+        signal,
+    )
+}
+
+// スポット登録に必要なマスターデータの一括取得
+export async function getSpotMasterData(
+    signal?: AbortSignal,
+): Promise<SpotMasterData> {
+    const [
+        prefectures,
+        experiences,
+        spot_categories,
+    ] = await Promise.all([
+        getPrefectures(signal),
+        getExperiences(signal),
+        getSpotCategories(signal),
+    ])
+
+    return {
+        prefectures,
+        experiences,
+        spot_categories,
     }
 }

@@ -15,6 +15,7 @@ const FIELD_TARGET_IDS: Record<string, string> = {
     'hotel.existing_hotel_images': 'hotel-image-section',
     'hotel.existing_hotel_images.base': 'hotel-image-section',
     'hotel.deleted_hotel_image_ids': 'hotel-image-section',
+    'hotel.spot_ids': 'hotel-spot-section',
 }
 
 // 画像のエラー項目に対応する遷移先を取得

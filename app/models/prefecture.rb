@@ -1,5 +1,6 @@
 class Prefecture < ApplicationRecord
     has_many :hotels, dependent: :restrict_with_error
+    has_many :spots, dependent: :restrict_with_error
 
     enum :region, {
         hokkaido: 0,

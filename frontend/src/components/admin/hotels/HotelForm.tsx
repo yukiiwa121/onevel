@@ -25,6 +25,7 @@ import { getHotelErrorTargetId } from '../../../utils/hotelErrorTargets'
 import type{
         HotelCreateResponse,
         HotelFormErrors, } from '../../../types/hotel'
+import SpotSection from './SpotSection'
 
 type HotelFormProps = {
     masterData: HotelMasterData
@@ -77,6 +78,7 @@ function createInitialFormData(): HotelEditFormData {
 
         published: false,
 
+        spot_ids: [],
         hotel_experiences: [],
         hotel_dog_acceptances: [],
         hotel_faqs: [],
@@ -1252,6 +1254,15 @@ function HotelForm({
                     formData={formData}
                     onChange={updateField}
                 />
+
+                <SpotSection
+                    selectedSpotIds={formData.spot_ids}
+                    onChange={(spotIds) =>
+                        updateField('spot_ids', spotIds)
+                    }
+                    errors={displayErrors}
+                />
+
 
                 <FaqSection
                     faqs={formData.hotel_faqs}

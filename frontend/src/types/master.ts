@@ -63,3 +63,25 @@ export type HotelMasterData = {
     experiences: Experience[]
     dog_breeds: DogBreed[]
 }
+
+// スポットカテゴリー
+export type SpotCategory = {
+    id: number
+    name: string
+    slug: string
+    icon: string
+    color: string
+    sort_order: number
+}
+
+// スポットカテゴリー取得APIのレスポンス
+export type SpotCategoriesResponse = {
+    spot_categories: SpotCategory[]
+}
+
+// スポット登録フォームで使用するマスターデータ
+export type SpotMasterData = {
+    prefectures: Prefecture[]
+    experiences: Experience[]
+    spot_categories: SpotCategory[]
+}

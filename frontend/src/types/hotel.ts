@@ -1,4 +1,5 @@
 import type { Experience, DogSize } from './master'
+import type { PublicHotelSpot } from './spot'
 export type HotelFormMode = 'create' | 'edit'
 
 // 体験カテゴリーの登録情報
@@ -98,6 +99,7 @@ export type HotelFormData = {
     published: boolean
 
     // 関連データ
+    spot_ids: number[]
     hotel_experiences: HotelExperienceFormData[]
     hotel_dog_acceptances: HotelDogAcceptanceFormData[]
     hotel_faqs: HotelFaqFormData[]
@@ -246,6 +248,7 @@ export type HotelDetail = {
     published: boolean
 
     // 関連データ
+    spot_ids: number[]
     hotel_experiences: HotelExperienceDetail[]
     hotel_dog_acceptances: HotelDogAcceptanceDetail[]
     hotel_faqs: HotelFaqDetail[]
@@ -315,10 +318,12 @@ export type PublicHotelDetail = Omit<
     | 'latitude'
     | 'longitude'
     | 'published'
+    | 'spot_ids'
     | 'hotel_experiences'
     | 'hotel_dog_acceptances'
 > & {
     prefecture_name: string
+    spots: PublicHotelSpot[]
     hotel_experiences: PublicHotelExperienceDetail[]
     hotel_dog_acceptances: PublicHotelDogAcceptanceDetail[]
 }

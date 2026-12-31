@@ -34,6 +34,8 @@ class Hotel < ApplicationRecord
     has_many :hotel_dog_acceptances, dependent: :destroy
     has_many :hotel_faqs, dependent: :destroy
     has_many :hotel_images, dependent: :destroy
+    has_many :hotel_spots, dependent: :destroy
+    has_many :spots, through: :hotel_spots
 
     validates :name, presence: true
     validates :address, presence: true

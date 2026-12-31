@@ -8,6 +8,7 @@ module Api
                     hotel_dog_acceptances
                     hotel_faqs
                     hotel_images
+                    spot_ids
                 ].freeze
 
                 UPDATE_NESTED_ATTRIBUTES = (
@@ -95,6 +96,7 @@ module Api
                     hotel_dog_acceptances = hotel_dog_acceptances_params
                     hotel_faqs = hotel_faqs_params
                     hotel_images = hotel_images_params
+                    spot_ids = hotel_spot_ids_params
 
                     prepared_images = prepare_uploaded_images!(
                         hotel_images,
@@ -125,6 +127,10 @@ module Api
 
                             hotel.hotel_faqs.create!(attributes)
                         end
+
+                        error_prefix = "hotel"
+
+                        replace_hotel_spots!(hotel, spot_ids)
 
                         prepared_images.each_pair do |index, prepared_image|
                             error_prefix = "hotel.hotel_images.#{index}"
@@ -193,6 +199,7 @@ module Api
                     hotel_experiences = hotel_experiences_update_params
                     hotel_dog_acceptances = hotel_dog_acceptances_update_params
                     hotel_faqs = hotel_faqs_update_params
+                    spot_ids = hotel_spot_ids_params
 
                     existing_images = existing_hotel_images_params
                     deleted_ids = deleted_hotel_image_ids_params
@@ -243,6 +250,10 @@ module Api
                         ) do |index|
                             error_prefix = "hotel.hotel_faqs.#{index}"
                         end
+
+                        error_prefix = "hotel"
+
+                        replace_hotel_spots!(hotel, spot_ids)
 
                         error_prefix = "hotel.deleted_hotel_image_ids"
 
@@ -371,6 +382,8 @@ module Api
                             published
                         ]
                     ).merge(
+                        spot_ids: hotel.hotel_spots.ordered.pluck(:spot_id),
+
                         hotel_experiences: hotel.hotel_experiences.as_json(
                             only: %i[id experience_id description]
                         ),
@@ -1063,6 +1076,69 @@ module Api
 
                         hotel_image.save!
                     end
+                end
+
+                def replace_hotel_spots!(hotel, spot_ids)
+                        return if spot_ids.nil?
+
+                        existing_ids = hotel.hotel_spots.pluck(:spot_id)
+
+                        available_ids = Spot.where(id: spot_ids)
+                                            .where(
+                                                "published = ? OR id IN (?)",
+                                                true,
+                                                existing_ids
+                                            )
+                                            .pluck(:id)
+
+                        unless (spot_ids - available_ids).empty?
+                            hotel.errors.add(
+                                :spot_ids,
+                                "選択できない周辺スポットが含まれています"
+                            )
+
+                            raise ActiveRecord::RecordInvalid.new(hotel)
+                        end
+
+                        hotel.hotel_spots.destroy_all
+                            spot_ids.each_with_index do |spot_id, index|
+                              hotel.hotel_spots.create!(
+                                spot_id: spot_id,
+                                sort_order: index
+                            )
+                        end
+                end
+
+                def hotel_spot_ids_params
+                    payload = hotel_payload
+
+                    return nil unless payload.key?(:spot_ids)
+
+                    spot_ids = payload[:spot_ids]
+
+                    return [] if spot_ids == ""
+
+                    unless spot_ids.is_a?(Array)
+                        raise ActionController::BadRequest,
+                            "hotel.spot_idsは配列で指定してください"
+                    end
+
+                    ids = spot_ids.map do |value|
+                        validate_id_param!(
+                            { spot_id: value },
+                            :spot_id,
+                            "hotel.spot_ids"
+                        )
+
+                        value.to_i
+                    end
+
+                    if ids.uniq.length != ids.length
+                        raise ActionController::BadRequest,
+                            "周辺スポットが重複しています"
+                    end
+
+                    ids
                 end
             end
         end

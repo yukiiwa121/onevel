@@ -1,5 +1,6 @@
 import { getCsrfToken } from './csrf'
 import { buildHotelFormData, buildHotelEditFormData, } from '../utils/hotelFormData'
+import type { PublicHotelSpot } from '../types/spot'
 
 import type {
     HotelFormData,
@@ -278,6 +279,8 @@ function isHotelDetail(
         typeof value.published === 'boolean' &&
 
         // 関連データ
+        Array.isArray(value.spot_ids) &&
+        value.spot_ids.every(isValidId) &&
         Array.isArray(value.hotel_experiences) &&
         value.hotel_experiences.every(
             isHotelExperienceDetail,
@@ -400,6 +403,21 @@ function isPublicHotelDogAcceptanceDetail(
     )
 }
 
+// 一般閲覧者用の周辺スポット情報を検証
+function isPublicHotelSpot(
+    value: unknown,
+): value is PublicHotelSpot {
+    return (
+        isRecord(value) &&
+        isValidId(value.id) &&
+        typeof value.name === 'string' &&
+        isRecord(value.spot_category) &&
+        typeof value.spot_category.icon === 'string' &&
+        typeof value.spot_category.color === 'string' &&
+        /^#[0-9a-fA-F]{6}$/.test(value.spot_category.color)
+    )
+}
+
 // 一般閲覧者用宿詳細情報を検証
 function isPublicHotelDetail(
     value: unknown,
@@ -446,6 +464,8 @@ function isPublicHotelDetail(
         isNullableString(value.website_url) &&
 
         // 関連データ
+        Array.isArray(value.spots) &&
+        value.spots.every(isPublicHotelSpot) &&
         Array.isArray(value.hotel_experiences) &&
         value.hotel_experiences.every(
             isPublicHotelExperienceDetail,

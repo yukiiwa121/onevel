@@ -6215,4 +6215,363 @@ RSpec.describe "Admin Hotels API", type: :request do
       end
     end
   end
+
+  describe "周辺スポットの関連付け" do
+      let(:spot_category) do
+        SpotCategory.create!(
+          name: "ドッグラン",
+          slug: "dog_run",
+          icon: "dog",
+          color: "#43836a",
+          sort_order: 1
+        )
+      end
+
+      let!(:first_spot) do
+        Spot.create!(
+          name: "森のドッグラン",
+          prefecture: prefecture,
+          spot_category: spot_category,
+          published: true
+        )
+      end
+
+      let!(:second_spot) do
+        Spot.create!(
+          name: "湖畔のドッグラン",
+          prefecture: prefecture,
+          spot_category: spot_category,
+          published: true
+        )
+      end
+
+      let!(:unpublished_spot) do
+        Spot.create!(
+          name: "非公開ドッグラン",
+          prefecture: prefecture,
+          spot_category: spot_category,
+          published: false
+        )
+      end
+
+      let(:hotel) do
+        Hotel.create!(
+          name: "森のホテル",
+          prefecture: prefecture,
+          address: "東京都新宿区",
+          accepts_large_dogs: true,
+          published: false
+        )
+      end
+
+      let(:missing_spot_id) do
+        Spot.maximum(:id).to_i + 1
+      end
+
+      before do
+        post "/api/v1/login",
+            params: {
+              email: admin.email,
+              password: password
+            },
+            as: :json
+
+        expect(response).to have_http_status(:ok)
+      end
+    describe "POST /api/v1/admin/hotels" do
+      it "複数の周辺スポットを指定順に登録できる" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: [ second_spot.id, first_spot.id ]
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.to change(Hotel, :count).by(1)
+          .and change(HotelSpot, :count).by(2)
+
+        expect(response).to have_http_status(:created)
+
+        created_hotel = Hotel.find(
+          JSON.parse(response.body)["hotel"]["id"]
+        )
+
+        expect(
+          created_hotel.hotel_spots.ordered.pluck(
+            :spot_id,
+            :sort_order
+          )
+        ).to eq([
+          [ second_spot.id, 0 ],
+          [ first_spot.id, 1 ]
+        ])
+      end
+
+      it "非公開スポットを新規登録時に関連付けできない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: [ first_spot.id, unpublished_spot.id ]
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelSpot, :count).by(0)
+
+        expect(response).to have_http_status(
+          :unprocessable_content
+        )
+
+        expect(JSON.parse(response.body)["errors"]).to include(
+          a_hash_including("field" => "hotel.spot_ids")
+        )
+      end
+
+      it "存在しないスポットIDでは宿を登録できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: [ first_spot.id, missing_spot_id ]
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelSpot, :count).by(0)
+
+        expect(response).to have_http_status(
+          :unprocessable_content
+        )
+      end
+
+      it "同じスポットIDを重複して指定できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: [ first_spot.id, first_spot.id.to_s ]
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.to change(Hotel, :count).by(0)
+          .and change(HotelSpot, :count).by(0)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "不正な形式のスポットIDを指定できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: [ "abc" ]
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.not_to change(Hotel, :count)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+
+      it "配列以外のspot_idsは指定できない" do
+        params = valid_params.deep_merge(
+          hotel: {
+            spot_ids: first_spot.id
+          }
+        )
+
+        expect {
+          post "/api/v1/admin/hotels",
+               params: params,
+               as: :json
+        }.not_to change(Hotel, :count)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+    end
+    describe "GET /api/v1/admin/hotels/:id" do
+      it "関連付け済みのスポットIDを表示順で取得できる" do
+        hotel.hotel_spots.create!(
+          spot: first_spot,
+          sort_order: 1
+        )
+
+        hotel.hotel_spots.create!(
+          spot: unpublished_spot,
+          sort_order: 0
+        )
+
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        expect(JSON.parse(response.body)["hotel"]["spot_ids"]).to eq(
+          [ unpublished_spot.id, first_spot.id ]
+        )
+      end
+
+      it "関連付けがない場合は空配列を返す" do
+        get "/api/v1/admin/hotels/#{hotel.id}"
+
+        expect(response).to have_http_status(:ok)
+
+        expect(
+          JSON.parse(response.body)["hotel"]["spot_ids"]
+        ).to eq([])
+      end
+    end
+    describe "PATCH /api/v1/admin/hotels/:id" do
+        let!(:hotel_spot) do
+          hotel.hotel_spots.create!(
+            spot: first_spot,
+            sort_order: 0
+          )
+        end
+
+        it "周辺スポットを追加して表示順を変更できる" do
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    spot_ids: [ second_spot.id, first_spot.id ]
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(:ok)
+
+          expect(
+            hotel.hotel_spots.ordered.pluck(:spot_id, :sort_order)
+          ).to eq([
+            [ second_spot.id, 0 ],
+            [ first_spot.id, 1 ]
+          ])
+        end
+
+        it "既存の周辺スポットを別のスポットに変更できる" do
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    spot_ids: [ second_spot.id ]
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(:ok)
+
+          expect(hotel.hotel_spots.pluck(:spot_id)).to eq(
+            [ second_spot.id ]
+          )
+
+          expect(Spot.exists?(first_spot.id)).to be true
+        end
+
+        [ [], "" ].each do |value|
+          it "#{value.inspect}を送信すると関連付けを全解除できる" do
+            expect {
+              patch "/api/v1/admin/hotels/#{hotel.id}",
+                    params: {
+                      hotel: {
+                        spot_ids: value
+                      }
+                    },
+                    as: :json
+            }.to change(HotelSpot, :count).by(-1)
+              .and change(Spot, :count).by(0)
+
+            expect(response).to have_http_status(:ok)
+            expect(hotel.hotel_spots.reload).to be_empty
+          end
+        end
+
+        it "spot_idsを省略した場合は既存の関連付けを保持する" do
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    name: "変更後のホテル"
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(:ok)
+          expect(hotel.reload.name).to eq("変更後のホテル")
+
+          expect(hotel.hotel_spots.pluck(:id)).to eq(
+            [ hotel_spot.id ]
+          )
+        end
+
+        it "関連付け後に非公開となったスポットは保持できる" do
+          first_spot.update!(published: false)
+
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    spot_ids: [ first_spot.id, second_spot.id ]
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(:ok)
+
+          expect(hotel.hotel_spots.ordered.pluck(:spot_id)).to eq(
+            [ first_spot.id, second_spot.id ]
+          )
+        end
+
+        it "未関連の非公開スポットは追加できない" do
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    spot_ids: [ first_spot.id, unpublished_spot.id ]
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(
+            :unprocessable_content
+          )
+
+          expect(hotel.hotel_spots.pluck(:id)).to eq(
+            [ hotel_spot.id ]
+          )
+        end
+
+        it "関連付けに失敗した場合は宿情報もロールバックする" do
+          patch "/api/v1/admin/hotels/#{hotel.id}",
+                params: {
+                  hotel: {
+                    name: "変更後のホテル",
+                    spot_ids: [ second_spot.id, missing_spot_id ]
+                  }
+                },
+                as: :json
+
+          expect(response).to have_http_status(
+            :unprocessable_content
+          )
+
+          expect(hotel.reload.name).to eq("森のホテル")
+
+          expect(hotel.hotel_spots.pluck(:id)).to eq(
+            [ hotel_spot.id ]
+          )
+
+          expect(JSON.parse(response.body)["errors"]).to include(
+            a_hash_including("field" => "hotel.spot_ids")
+          )
+        end
+     end
+  end
 end

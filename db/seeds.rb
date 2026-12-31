@@ -214,3 +214,88 @@ dog_breeds.each do |size, names|
 end
 
 puts "犬種マスターデータ: #{DogBreed.count}件"
+
+# スポットカテゴリーマスターデータ
+spot_categories = [
+    {
+        name: "動物病院",
+        slug: "animal_hospital",
+        icon: "hospital",
+        color: "#dc4545"
+    },
+    {
+        name: "飲食店",
+        slug: "restaurant",
+        icon: "utensils",
+        color: "#d97706"
+    },
+    {
+        name: "カフェ",
+        slug: "cafe",
+        icon: "coffee",
+        color: "#93633d"
+    },
+    {
+        name: "ドッグラン",
+        slug: "dog_run",
+        icon: "dog",
+        color: "#43836a"
+    },
+    {
+        name: "公園・散策スポット",
+        slug: "park",
+        icon: "trees",
+        color: "#43836a"
+    },
+    {
+        name: "水遊びスポット",
+        slug: "water_activity",
+        icon: "waves",
+        color: "#3186c5"
+    },
+    {
+        name: "観光施設",
+        slug: "sightseeing",
+        icon: "camera",
+        color: "#8b65bc"
+    },
+    {
+        name: "ペットショップ",
+        slug: "pet_shop",
+        icon: "shopping-bag",
+        color: "#be7298"
+    },
+    {
+        name: "コンビニ・スーパー",
+        slug: "grocery_store",
+        icon: "store",
+        color: "#64748b"
+    },
+    {
+        name: "トリミングサロン",
+        slug: "grooming_salon",
+        icon: "scissors",
+        color: "#8b65bc"
+    },
+    {
+        name: "その他",
+        slug: "other",
+        icon: "map-pin",
+        color: "#64748b"
+    }
+]
+
+spot_categories.each_with_index do |data, index|
+    spot_category = SpotCategory.find_or_initialize_by(
+        slug: data[:slug]
+    )
+
+    spot_category.update!(
+        name: data[:name],
+        icon: data[:icon],
+        color: data[:color],
+        sort_order: index + 1
+    )
+end
+
+puts "スポットカテゴリーマスターデータ: #{SpotCategory.count}件"

@@ -159,6 +159,27 @@ export function validateHotelForm(
         errors[field].push(message)
     }
 
+    // 周辺スポット
+    if (
+        data.spot_ids.some(
+            (id) => !Number.isSafeInteger(id) || id <= 0,
+        )
+    ) {
+        addError(
+            'hotel.spot_ids',
+            '周辺スポットの選択内容が正しくありません',
+        )
+    }
+
+    if (
+        new Set(data.spot_ids).size !== data.spot_ids.length
+    ) {
+        addError(
+            'hotel.spot_ids',
+            '周辺スポットが重複しています',
+        )
+    }
+
     // 基本情報
     if (isBlank(data.name)) {
         addError(

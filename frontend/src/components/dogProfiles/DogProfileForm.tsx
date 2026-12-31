@@ -16,6 +16,7 @@ import {
 } from '../../utils/dogProfileValidation'
 import DogProfilePhoto from './DogProfilePhoto'
 import { validateHotelImage, IMAGE_ACCEPT, } from '../../utils/hotelImageValidation'
+import DogBreedOptions from '../common/DogBreedOptions'
 
 type DogProfileFormProps = {
     dogProfile: DogProfile | null
@@ -609,14 +610,7 @@ function DogProfileForm({
                                 : '犬種を選択してください'}
                         </option>
 
-                        {filteredDogBreeds.map((breed) => (
-                            <option
-                                key={breed.id}
-                                value={breed.id}
-                            >
-                                {breed.name}
-                            </option>
-                        ))}
+                        <DogBreedOptions dogBreeds={filteredDogBreeds} />
                     </select>
 
                     {breedErrorMessage && (

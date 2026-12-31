@@ -111,6 +111,7 @@ module Api
                 hotel = Hotel.published.includes(
                     :prefecture,
                     :hotel_faqs,
+                    hotel_spots: { spot: :spot_category },
                     hotel_experiences: :experience,
                     hotel_dog_acceptances: :dog_breed,
                     hotel_images: { image_attachment: :blob }
@@ -182,10 +183,24 @@ module Api
                         reservation_url
                         website_url
                     ]
-                ).merge(
-                    prefecture_name: hotel.prefecture.name,
-                    hotel_experiences: hotel.hotel_experiences.map do |item|
-                        {
+                    ).merge(
+                        prefecture_name: hotel.prefecture.name,
+
+                        spots: hotel.hotel_spots
+                            .select { |item| item.spot.published? }
+                            .sort_by { |item| [ item.sort_order, item.id ] }
+                            .map do |item|
+                                {
+                                    id: item.spot.id,
+                                    name: item.spot.name,
+                                    spot_category: {
+                                        icon: item.spot.spot_category.icon,
+                                        color: item.spot.spot_category.color
+                                    }
+                                }
+                            end,
+
+                        hotel_experiences: hotel.hotel_experiences.map do |item|                        {
                             experience_id: item.experience_id,
                             name: item.experience.name,
                             slug: item.experience.slug,

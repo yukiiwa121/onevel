@@ -25,6 +25,7 @@ Rails.application.routes.draw do
        resources :prefectures, only: [ :index ]
        resources :experiences, only: [ :index ]
        resources :dog_breeds, only: [ :index ]
+       resources :spot_categories, only: [ :index ]
 
         # 一般閲覧者向け
         resources :hotels, only: [ :index, :show ]
@@ -40,6 +41,7 @@ Rails.application.routes.draw do
         namespace :admin do
         get "dashboard", to: "dashboard#show"
         resources :hotels, only: [ :index, :show, :create, :update, :destroy ]
+        resources :spots, only: [ :index, :show, :create, :update, :destroy ]
       end
     end
   end

@@ -4,6 +4,7 @@ import Header from '../../components/common/Header'
 import { getAdminDashboard, AdminApiError } from '../../api/admin'
 import type { AdminDashboardResponse } from '../../types/admin'
 import { useAuth } from '../../hooks/useAuth'
+import { getAdminHotels } from '../../api/hotels'
 
 function DashboardPage() {
     const { refreshUser } = useAuth()
@@ -21,6 +22,13 @@ function DashboardPage() {
     
     const [retryCount, setRetryCount] =
             useState<number>(0)
+
+    // 登録済み宿泊施設数
+    const [hotelCount, setHotelCount] =
+        useState<number | null>(null)
+
+    const [hotelCountError, setHotelCountError] =
+        useState(false)
     
     const isUnauthorized = errorStatus === 401
     const isForbidden = errorStatus === 403
@@ -35,8 +43,26 @@ function DashboardPage() {
                 const data = await getAdminDashboard(
                     controller.signal
                 )
-                if (!controller.signal.aborted) {
-                    setDashboard(data)
+                if (controller.signal.aborted) return
+
+                setDashboard(data)
+
+                // 登録済み宿泊施設数を取得
+                try {
+                    const hotelData = await getAdminHotels(
+                        { page: 1 },
+                        controller.signal,
+                    )
+
+                    if (!controller.signal.aborted) {
+                        setHotelCount(hotelData.pagination.total_count)
+                        setHotelCountError(false)
+                    }
+                } catch {
+                    if (!controller.signal.aborted) {
+                        setHotelCount(null)
+                        setHotelCountError(true)
+                    }
                 }
             } catch (error) {
                 if (controller.signal.aborted) {
@@ -85,9 +111,12 @@ function DashboardPage() {
         if (isLoading || isAuthError) {
             return
         }
+
         setErrorMessage(null)
         setErrorStatus(null)
         setDashboard(null)
+        setHotelCount(null)
+        setHotelCountError(false)
         setIsLoading(true)
         setRetryCount((prev) => prev + 1)
     }
@@ -114,9 +143,15 @@ function DashboardPage() {
                     管理者ダッシュボード
                 </h1>
 
+                <div className="mb-6 grid grid-cols-1 gap-6
+                                auto-rows-fr md:grid-cols-2">
+
                 {/* 管理者専用ページの表示 */}
-                <section className="mb-6 rounded-xl bg-white p-4 shadow-sm sm:p-6"
-                         aria-label="管理者権限の確認">
+                <section
+                    className={`rounded-xl bg-white p-6 shadow-sm
+                                ${!canShowManagement ? 'md:col-span-2' : ''}`}
+                    aria-label="管理者権限の確認"
+                >
                     <div className="mb-4 flex items-center gap-3">
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -252,10 +287,9 @@ function DashboardPage() {
                     )}
                 </section>
 
-                {/* 宿泊施設管理メニュー */}
+                {/* 管理メニュー */}
                 {canShowManagement && (
-                    <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2">
-
+                    <>
                         {/* 登録済み宿泊施設数 */}
                         <section className="rounded-xl bg-white p-6 shadow-sm">
                             <div className="mb-4 flex items-center gap-3">
@@ -283,16 +317,80 @@ function DashboardPage() {
                                 </h2>
                             </div>
 
-                            <p className="mb-2 text-3xl font-bold text-green-800">
-                                —
-                                <span className="ml-2 text-base font-normal">
-                                    件
-                                </span>
-                            </p>
+                            {hotelCountError ? (
+                                <div role="alert">
+                                    <p className="mb-2 text-sm text-red-700">
+                                        宿泊施設数を取得できませんでした
+                                    </p>
 
-                            <p className="text-sm text-gray-500">
-                                宿管理機能の実装後に表示
-                            </p>
+                                    <button
+                                        type="button"
+                                        onClick={handleRetry}
+                                        className="text-sm font-medium text-green-700
+                                                hover:underline"
+                                    >
+                                        再試行
+                                    </button>
+                                </div>
+                            ) : hotelCount !== null ? (
+                                <>
+                                    <p className="mb-2 text-3xl font-bold text-green-800">
+                                        {hotelCount.toLocaleString('ja-JP')}
+
+                                        <span className="ml-2 text-base font-normal">
+                                            件
+                                        </span>
+                                    </p>
+
+                                    <p className="text-sm text-gray-500">
+                                        現在登録されている宿泊施設数
+                                    </p>
+                                </>
+                            ) : (
+                                <p role="status" className="text-sm text-gray-500">
+                                    取得中...
+                                </p>
+                            )}
+                        </section>
+
+                        {/* 周辺スポット管理 */}
+                        <section className="flex flex-col rounded-xl bg-white p-6 shadow-sm">
+                            <div className="mb-4 flex items-center gap-3">
+
+                                <div className="rounded-lg bg-green-100 p-3">
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-6 w-6 text-green-700"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+                                        <circle cx="12" cy="10" r="3" />
+                                    </svg>
+                                </div>
+
+                                <h2 className="font-bold text-gray-800">
+                                    周辺スポット管理
+                                </h2>
+                            </div>
+
+                            <Link
+                                to="/admin/spots"
+                                className="mt-auto inline-flex w-full items-center
+                                        justify-center rounded-lg bg-green-700
+                                        px-6 py-3 font-medium text-white
+                                        transition-colors hover:bg-green-800
+                                        focus-visible:outline-2
+                                        focus-visible:outline-offset-2
+                                        focus-visible:outline-green-700"
+                            >
+                                周辺スポットを管理する
+                            </Link>
                         </section>
 
                         {/* 宿の新規登録 */}
@@ -331,8 +429,10 @@ function DashboardPage() {
                                 宿を新規登録する
                             </Link>
                         </section>
-                    </div>
+                    </>
                 )}
+                </div>
+
                 {/* 登録済み宿泊施設一覧 */}
                 {canShowManagement && (
                     <section className="rounded-xl bg-white p-6 shadow-sm">
