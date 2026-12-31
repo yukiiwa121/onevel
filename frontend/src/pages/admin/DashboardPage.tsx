@@ -101,7 +101,7 @@ function DashboardPage() {
     }
 
     return (
-        <div className="flex min-h-svh flex-col bg-green-50">
+        <div className="flex min-h-svh flex-col bg-onevel-cream">
             <Header />
 
             { /* 管理者ダッシュボード */}

@@ -16,7 +16,7 @@ function MemberRoute() {
         return (
             <div
                 className="flex min-h-svh items-center
-                           justify-center bg-green-50"
+                           justify-center bg-onevel-cream"
             >
                 <div
                     role="status"
@@ -45,7 +45,7 @@ function MemberRoute() {
         return (
             <div
                 className="flex min-h-svh items-center
-                           justify-center bg-green-50 px-4"
+                           justify-center bg-onevel-cream px-4"
             >
                 <div
                     className="w-full max-w-md rounded-2xl

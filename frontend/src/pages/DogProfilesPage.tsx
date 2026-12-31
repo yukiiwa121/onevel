@@ -277,7 +277,7 @@ function DogProfilesPage() {
     }
 
     return (
-        <div className="min-h-screen bg-green-50">
+        <div className="min-h-screen bg-onevel-cream">
             <Header />
 
             <main

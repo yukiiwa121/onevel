@@ -1,1 +1,22 @@
 @import "tailwindcss";
+
+/* OneVelのデザインテーマ */
+@theme {
+  --color-onevel-primary: #14532d;
+  --color-onevel-accent: #21833e;
+  --color-onevel-cream: #faf7f0;
+  --color-onevel-soft-green: #e6f1dc;
+  --color-onevel-text: #292d29;
+
+  --font-onevel-serif: "Noto Serif JP", "Hiragino Mincho ProN",
+    "Yu Mincho", "YuMincho", serif;
+
+  --font-onevel-sans: "Noto Sans JP", "Hiragino Sans",
+    "Yu Gothic", "Meiryo", sans-serif;
+}
+
+@layer base {
+    body {
+        @apply bg-onevel-cream;
+    }
+}

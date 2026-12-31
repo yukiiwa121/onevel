@@ -9,12 +9,15 @@ type HotelImageGalleryProps = {
 
 // 自動スライドの間隔（5秒）
 const SLIDE_INTERVAL = 5000
+// スライドアニメーション時間（1.5秒）
+const SLIDE_DURATION = 1500
 
 function HotelImageGallery({
     images,
     hotelName,
 }: HotelImageGalleryProps) {
     const [currentIndex, setCurrentIndex] = useState(0)
+    const [isSliding, setIsSliding] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [isAutoPlaying] = useState(
         () => !window.matchMedia(
@@ -31,24 +34,57 @@ function HotelImageGallery({
 
     const currentImage = images[activeIndex]
 
+    // 次のスライド画像
+    const nextImage =
+        imageCount > 1
+            ? images[(activeIndex + 1) % imageCount]
+            : undefined
+
     // 自動スライド
     useEffect(() => {
-        if (!isAutoPlaying || imageCount <= 1 || isModalOpen ) return
+        if (
+            !isAutoPlaying ||
+            imageCount <= 1 ||
+            isModalOpen ||
+            isSliding
+        ) return
+
+        const timer = window.setTimeout(() => {
+            setIsSliding(true)
+        }, SLIDE_INTERVAL - SLIDE_DURATION)
+
+        return () => {
+            window.clearTimeout(timer)
+        }
+    }, [
+        isAutoPlaying,
+        imageCount,
+        currentIndex,
+        isModalOpen,
+        isSliding,
+    ])
+
+    // スライドアニメーション完了後の画像切り替え
+    useEffect(() => {
+        if (!isSliding) return
 
         const timer = window.setTimeout(() => {
             setCurrentIndex((prev) =>
                 (prev + 1) % imageCount,
             )
-        }, SLIDE_INTERVAL)
+            setIsSliding(false)
+        }, SLIDE_DURATION)
 
         return () => {
             window.clearTimeout(timer)
         }
-    }, [isAutoPlaying, imageCount, currentIndex, isModalOpen])
+    }, [isSliding, imageCount])
 
     // 前の画像へ移動
     const handlePrevious = () => {
         if (imageCount <= 1) return
+
+        setIsSliding(false)
 
         setCurrentIndex((prev) =>
             (prev - 1 + imageCount) % imageCount,
@@ -59,6 +95,8 @@ function HotelImageGallery({
     const handleNext = () => {
         if (imageCount <= 1) return
 
+        setIsSliding(false)
+
         setCurrentIndex((prev) =>
             (prev + 1) % imageCount,
         )
@@ -66,11 +104,13 @@ function HotelImageGallery({
 
     // 指定された画像へ移動
     const handleSelectImage = (index: number) => {
+        setIsSliding(false)
         setCurrentIndex(index)
     }
 
     // 画像の拡大表示
     const handleOpenModal = () => {
+        setIsSliding(false)
         setIsModalOpen(true)
     }
 
@@ -104,16 +144,36 @@ function HotelImageGallery({
                         aria-label="画像を拡大表示"
                         className="relative block w-full
                                 cursor-zoom-in">
-                        <img
-                            src={currentImage.image_url}
-                            alt={
-                                currentImage.caption?.trim() ||
-                                `${hotelName}の画像 ${activeIndex + 1}`
-                            }
-                            className="aspect-video w-full
-                                    object-cover"
-                        />
 
+                        <span className="aspect-video w-full overflow-hidden">
+                            <span
+                                className={`flex h-full w-full
+                                            ${isSliding
+                                                ? '-translate-x-full transition-transform duration-1500 ease-in-out'
+                                                : 'translate-x-0 transition-none'
+                                            }`}
+                            >
+                                {/* 現在の画像 */}
+                                <img
+                                    src={currentImage.image_url}
+                                    alt={
+                                        currentImage.caption?.trim() ||
+                                        `${hotelName}の画像 ${activeIndex + 1}`
+                                    }
+                                    className="h-full w-full shrink-0 object-cover"
+                                />
+
+                                {/* 次の画像 */}
+                                {nextImage && (
+                                    <img
+                                        src={nextImage.image_url}
+                                        alt=""
+                                        aria-hidden="true"
+                                        className="h-full w-full shrink-0 object-cover"
+                                    />
+                                )}
+                            </span>
+                        </span>
                         <span className="absolute bottom-3 left-3
                                         rounded-lg bg-black/60
                                         px-3 py-1 text-xs text-white">

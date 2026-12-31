@@ -3,7 +3,7 @@ import Header from '../components/common/Header'
 
 function ForbiddenPage() {
     return (
-        <div className="flex min-h-svh flex-col bg-green-50">
+        <div className="flex min-h-svh flex-col bg-onevel-cream">
             <Header />
 
             <main className="flex flex-1 items-center justify-center px-6 py-12">

@@ -54,7 +54,7 @@ function LoginPage() {
     //認証状態の確認中
     if (isAuthLoading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-green-50">
+            <div className="flex min-h-screen items-center justify-center bg-onevel-cream">
                 <div role="status" className="flex flex-col items-center gap-4">
                     <div aria-hidden="true"
                          className="h-10 w-10 animate-spin rounded-full border-4 
@@ -71,7 +71,7 @@ function LoginPage() {
     // 認証状態の確認に失敗した場合
     if (authError) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-green-50 px-4">
+            <div className="flex min-h-screen items-center justify-center bg-onevel-cream px-4">
                 <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-md">
 
                     <h1 className="mb-4 text-xl font-bold text-gray-800">
@@ -102,7 +102,7 @@ function LoginPage() {
     }
 
     return (
-        <div className="flex min-h-screen flex-col bg-green-50">
+        <div className="flex min-h-screen flex-col bg-onevel-cream">
 
             {/* ヘッダー */}
             <Header />

@@ -308,12 +308,12 @@ function SearchResultsPage() {
     }
 
     return (
-        <div className="min-h-screen bg-green-50">
+        <div className="min-h-screen bg-onevel-cream">
             <Header />
 
             <main className="mx-auto max-w-7xl px-6 py-12">
                 <h1 className="mb-3 text-3xl font-bold text-green-800">
-                    宿一覧
+                    検索宿一覧
                 </h1>
 
                 {/* 選択した体験カテゴリー */}
@@ -359,6 +359,9 @@ function SearchResultsPage() {
                 {/* 選択済み都道府県 */}
                 {selectedPrefectures.length > 0 && (
                     <div className="mb-4 flex flex-wrap gap-2">
+                        <p className="mr-2 whitespace-nowrap text-gray-600">
+                            選択した都道府県
+                        </p>
                         {selectedPrefectures.map((prefecture) => (
                             <span
                                 key={prefecture.id}
