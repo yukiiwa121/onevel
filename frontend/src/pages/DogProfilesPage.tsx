@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Header from '../components/common/Header'
 import DogProfileCard from '../components/dogProfiles/DogProfileCard'
 import DogProfileDetail from '../components/dogProfiles/DogProfileDetail'
@@ -7,6 +7,7 @@ import {
     getDogProfiles,
     createDogProfile,
     updateDogProfile,
+    deleteDogProfile,
     DogProfileApiError,
 } from '../api/dogProfiles'
 import type { DogProfile, DogProfileFormData, } from '../types/dogProfile'
@@ -36,6 +37,15 @@ function DogProfilesPage() {
     
     const [successMessage, setSuccessMessage] =
         useState('')
+
+    // 削除処理関連
+    const [isDeleting, setIsDeleting] =
+        useState(false)
+
+    const [deleteErrorMessage, setDeleteErrorMessage] =
+        useState('')
+
+    const deletingRef = useRef(false)
 
     // 愛犬プロフィール一覧取得
     useEffect(() => {
@@ -106,11 +116,14 @@ function DogProfilesPage() {
 
     // 愛犬切り替え
     function handleSelectDog(id: number) {
-       if (viewMode !== 'detail') {
+       if (viewMode !== 'detail' ||
+           deletingRef.current
+       ) {
         return
        } 
        setSelectedId(id)
        setSuccessMessage('')
+       setDeleteErrorMessage('')
     }
 
     // 一覧取得の再試行
@@ -120,20 +133,22 @@ function DogProfilesPage() {
 
     // 新規登録フォーム表示
     function handleCreateDog() {
-        if (!canAddDog || viewMode !== 'detail') {
+        if (!canAddDog || viewMode !== 'detail' || deletingRef.current) {
             return
         }
         setSuccessMessage('')
+        setDeleteErrorMessage('')
         setViewMode('create')
     }
 
     // 編集フォーム表示
     function handleEditDog() {
-        if (!selectedDogProfile || viewMode !== 'detail') {
+        if (!selectedDogProfile || viewMode !== 'detail' || deletingRef.current) {
             return
         }
 
         setSuccessMessage('')
+        setDeleteErrorMessage('')
         setViewMode('edit')
     }
 
@@ -199,6 +214,68 @@ function DogProfilesPage() {
         setViewMode('detail')
     }
 
+    // 愛犬プロフィール削除
+    async function handleDeleteDog(): Promise<void> {
+        if (
+            !selectedDogProfile ||
+            viewMode !== 'detail' ||
+            deletingRef.current
+        ) {
+            return
+        }
+
+        const targetDog = selectedDogProfile
+
+        // 削除確認
+        const confirmed = window.confirm(
+            `${targetDog.name}のプロフィールを削除しますか？\n\n` +
+            '登録した写真や旅行メモも削除されます。\n' +
+            'この操作は取り消せません。',
+        )
+
+        if (!confirmed) {
+            return
+        }
+
+        deletingRef.current = true
+        setIsDeleting(true)
+        setSuccessMessage('')
+        setDeleteErrorMessage('')
+
+        try {
+            // 削除API実行
+            const response =
+                await deleteDogProfile(targetDog.id)
+
+            // 削除した愛犬を一覧から除外
+            const remainingProfiles =
+                dogProfiles.filter(
+                    (profile) =>
+                        profile.id !== targetDog.id,
+                )
+
+            setDogProfiles(remainingProfiles)
+
+            // 残っている先頭の愛犬を選択
+            setSelectedId(
+                remainingProfiles[0]?.id ?? null,
+            )
+
+            setSuccessMessage(response.message)
+        } catch (error) {
+            if (error instanceof DogProfileApiError) {
+                setDeleteErrorMessage(error.message)
+            } else {
+                setDeleteErrorMessage(
+                    '愛犬プロフィールの削除に失敗しました',
+                )
+            }
+        } finally {
+            deletingRef.current = false
+            setIsDeleting(false)
+        }
+    }
+
     return (
         <div className="min-h-screen bg-green-50">
             <Header />
@@ -234,6 +311,18 @@ function DogProfilesPage() {
                                 text-green-700"
                     >
                         {successMessage}
+                    </div>
+                )}
+
+                {/* 削除エラーメッセージ */}
+                {deleteErrorMessage && (
+                    <div
+                        role="alert"
+                        className="mb-6 rounded-xl border
+                                border-red-200 bg-red-50
+                                p-4 text-sm text-red-600"
+                    >
+                        {deleteErrorMessage}
                     </div>
                 )}
 
@@ -307,7 +396,7 @@ function DogProfilesPage() {
 
                         {/* 愛犬切り替えカード */}
                         <fieldset
-                            disabled={viewMode !== 'detail'}
+                            disabled={viewMode !== 'detail' || isDeleting}
                             className="grid min-w-0 grid-cols-2
                                        gap-3 sm:grid-cols-3
                                        sm:gap-4 disabled:opacity-60"
@@ -328,7 +417,7 @@ function DogProfilesPage() {
                                 <button
                                     type="button"
                                     onClick={handleCreateDog}
-                                    disabled={viewMode !== 'detail'}
+                                    disabled={viewMode !== 'detail' || isDeleting}
                                     className="flex min-h-44
                                                flex-col items-center
                                                justify-center gap-3
@@ -391,8 +480,8 @@ function DogProfilesPage() {
                                     key={selectedDogProfile.id}
                                     dogProfile={selectedDogProfile}
                                     onEdit={handleEditDog}
-                                    onDelete={()=>{}}
-                                    isDeleting={false}
+                                    onDelete={handleDeleteDog}
+                                    isDeleting={isDeleting}
                                 />
                             ) : (
 

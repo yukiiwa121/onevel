@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import type {
     DogProfile,
     DogProfileFormData,
@@ -15,6 +15,7 @@ import {
     MAX_DOG_WEIGHT,
 } from '../../utils/dogProfileValidation'
 import DogProfilePhoto from './DogProfilePhoto'
+import { validateHotelImage, IMAGE_ACCEPT, } from '../../utils/hotelImageValidation'
 
 type DogProfileFormProps = {
     dogProfile: DogProfile | null
@@ -91,6 +92,20 @@ function DogProfileForm({
 
     const submittingRef = useRef(false)
 
+    // 写真選択関連
+    const [previewUrl, setPreviewUrl] =
+        useState<string | null>(null)
+
+    const [isValidatingPhoto, setIsValidatingPhoto] =
+        useState(false)
+
+    const mountedRef = useRef(false)
+
+    const photoInputRef =
+        useRef<HTMLInputElement>(null)
+
+    const validatingPhotoRef = useRef(false)
+
     const {
         dogBreeds,
         isLoading: isBreedsLoading,
@@ -98,12 +113,47 @@ function DogProfileForm({
         retry: retryDogBreeds,
     } = useDogBreeds()
 
+    // フォームのマウント状態を管理
+    useEffect(() => {
+        mountedRef.current = true
+
+        return () => {
+            mountedRef.current = false
+        }
+    }, [])
+
+    // プレビューURLの解放
+    useEffect(() => {
+        return () => {
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl)
+            }
+        }
+    }, [previewUrl])
+
     // 犬種名による絞り込み
     const filteredDogBreeds = dogBreeds.filter(
         (breed) =>
             breed.id.toString() === form.dog_breed_id ||
             breed.name.includes(breedKeyword.trim()),
     )
+
+    // 登録済み写真
+    const existingPhotoUrl =
+        dogProfile?.photo_url ?? null
+
+    // 現在表示する写真
+    const displayedPhotoUrl =
+        previewUrl ??
+        (form.remove_photo ? null : existingPhotoUrl)
+
+    // 登録済み写真の有無
+    const hasExistingPhoto =
+        existingPhotoUrl !== null
+
+    // 新しく選択した写真の有無
+    const hasSelectedPhoto =
+        form.photo !== null
 
     // ブラウザのローカル日付
     const today = new Date()
@@ -132,6 +182,132 @@ function DogProfileForm({
         setErrorMessage('')
     }
 
+    // 写真選択
+    async function handlePhotoChange(
+        event: ChangeEvent<HTMLInputElement>,
+    ) {
+        const file = event.target.files?.[0]
+
+        // 同じファイルを再選択できるようにする
+        event.target.value = ''
+
+        if (
+            !file ||
+            submittingRef.current ||
+            validatingPhotoRef.current
+        ) {
+            return
+        }
+
+        validatingPhotoRef.current = true
+        setIsValidatingPhoto(true)
+
+        try {
+            // 既存の宿画像バリデーションを再利用
+            const validationError =
+                await validateHotelImage(file)
+
+            // フォーム破棄後は処理を中止
+            if (!mountedRef.current) {
+                return
+            }
+
+            if (validationError) {
+                setFieldErrors((previous) => ({
+                    ...previous,
+                    photo: validationError,
+                }))
+
+                return
+            }
+
+            const objectUrl =
+                URL.createObjectURL(file)
+
+            setPreviewUrl(objectUrl)
+
+            setForm((previous) => ({
+                ...previous,
+                photo: file,
+                remove_photo: false,
+            }))
+
+            setFieldErrors((previous) => ({
+                ...previous,
+                photo: undefined,
+                remove_photo: undefined,
+            }))
+
+            setErrorMessage('')
+        } catch {
+            if (mountedRef.current) {
+                setFieldErrors((previous) => ({
+                    ...previous,
+                    photo: '写真の読み込みに失敗しました',
+                }))
+            }
+        } finally {
+            validatingPhotoRef.current = false
+
+            if (mountedRef.current) {
+            setIsValidatingPhoto(false)
+            }
+        }
+    }
+
+    // 写真選択の取り消し
+    function handleCancelPhotoSelection() {
+        if (
+            submittingRef.current ||
+            validatingPhotoRef.current
+        ) {
+            return
+        }
+
+        setPreviewUrl(null)
+
+        setForm((previous) => ({
+            ...previous,
+            photo: null,
+            remove_photo: false,
+        }))
+
+        setFieldErrors((previous) => ({
+            ...previous,
+            photo: undefined,
+            remove_photo: undefined,
+        }))
+
+        setErrorMessage('')
+    }
+
+    // 登録済み写真の削除予約
+    function handleRemovePhoto() {
+        if (
+            !hasExistingPhoto ||
+            submittingRef.current ||
+            validatingPhotoRef.current
+        ) {
+            return
+        }
+
+        setPreviewUrl(null)
+
+        setForm((previous) => ({
+            ...previous,
+            photo: null,
+            remove_photo: true,
+        }))
+
+        setFieldErrors((previous) => ({
+            ...previous,
+            photo: undefined,
+            remove_photo: undefined,
+        }))
+
+        setErrorMessage('')
+    }
+
     // フォーム送信
     async function handleSubmit(
         event: FormEvent<HTMLFormElement>,
@@ -140,6 +316,7 @@ function DogProfileForm({
 
         if (
             submittingRef.current ||
+            validatingPhotoRef.current ||
             isBreedsLoading ||
             breedErrorMessage
         ) {
@@ -233,28 +410,114 @@ function DogProfileForm({
                 <div className="flex flex-col items-center gap-3">
                     <DogProfilePhoto
                         name={form.name || '愛犬'}
-                        photoUrl={dogProfile?.photo_url ?? null}
+                        photoUrl={displayedPhotoUrl}
                         className="h-32 w-32 rounded-full"
                     />
 
+                    {/* ファイル選択欄 */}
+                    <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept={IMAGE_ACCEPT}
+                        onChange={handlePhotoChange}
+                        disabled={
+                            isSubmitting ||
+                            isValidatingPhoto
+                        }
+                        className="hidden"
+                    />
+
+                    {/* 写真選択・変更ボタン */}
                     <button
                         type="button"
-                        disabled
+                        onClick={() =>
+                            photoInputRef.current?.click()
+                        }
+                        disabled={
+                            isSubmitting ||
+                            isValidatingPhoto
+                        }
                         className="rounded-lg border
-                                   border-green-600 px-4 py-2
-                                   text-sm font-medium
-                                   text-green-700 opacity-50"
+                                border-green-600 px-4 py-2
+                                text-sm font-medium
+                                text-green-700 hover:bg-green-50
+                                disabled:cursor-not-allowed
+                                disabled:opacity-50"
                     >
-                        写真を選択
+                        {isValidatingPhoto
+                            ? '写真を確認中...'
+                            : displayedPhotoUrl
+                                ? '写真を変更'
+                                : '写真を選択'}
                     </button>
+
+                    {/* 選択した写真の取り消し */}
+                    {hasSelectedPhoto && (
+                        <button
+                            type="button"
+                            onClick={handleCancelPhotoSelection}
+                            disabled={
+                                isSubmitting ||
+                                isValidatingPhoto
+                            }
+                            className="text-sm text-gray-600
+                                    underline hover:text-gray-800
+                                    disabled:opacity-50"
+                        >
+                            写真選択を取り消す
+                        </button>
+                    )}
+
+                    {/* 登録済み写真の削除 */}
+                    {hasExistingPhoto &&
+                        !form.remove_photo &&
+                        !hasSelectedPhoto && (
+                            <button
+                                type="button"
+                                onClick={handleRemovePhoto}
+                                disabled={
+                                    isSubmitting ||
+                                    isValidatingPhoto
+                                }
+                                className="text-sm text-red-600
+                                        underline hover:text-red-700
+                                        disabled:opacity-50"
+                            >
+                                写真を削除
+                            </button>
+                        )}
+
+                    {/* 写真削除の取り消し */}
+                    {form.remove_photo && (
+                        <div className="text-center">
+                            <p className="text-xs text-red-600">
+                                保存すると登録済み写真が削除されます
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={handleCancelPhotoSelection}
+                                disabled={
+                                    isSubmitting ||
+                                    isValidatingPhoto
+                                }
+                                className="mt-2 text-sm
+                                        text-gray-600 underline
+                                        disabled:opacity-50"
+                            >
+                                写真削除を取り消す
+                            </button>
+                        </div>
+                    )}
 
                     <p className="text-xs text-gray-500">
                         JPEG・PNG・WebP / 5MB以下
                     </p>
 
                     <FieldError message={fieldErrors.photo} />
-                </div>
 
+                    <FieldError message={fieldErrors.remove_photo} />
+                </div>
                 {/* 名前 */}
                 <div>
                     <label
@@ -597,7 +860,7 @@ function DogProfileForm({
                     <button
                         type="button"
                         onClick={onCancel}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || isValidatingPhoto}
                         className="flex-1 rounded-xl border
                                    border-gray-300 px-4 py-3
                                    text-sm font-semibold
@@ -611,6 +874,7 @@ function DogProfileForm({
                         type="submit"
                         disabled={
                             isSubmitting ||
+                            isValidatingPhoto ||
                             isBreedsLoading ||
                             Boolean(breedErrorMessage)
                         }

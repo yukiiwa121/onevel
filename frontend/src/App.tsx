@@ -12,6 +12,8 @@ import HotelListPage from './pages/admin/HotelListPage'
 import HotelDetailPage from './pages/admin/HotelDetailPage'
 import HotelEditPage from './pages/admin/HotelEditPage'
 import RegisterPage from './pages/RegisterPage'
+import DogProfilesPage from './pages/DogProfilesPage'
+import MemberRoute from './components/auth/MemberRoute'
 
 function App() {
   return (
@@ -23,6 +25,14 @@ function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forbidden" element={<ForbiddenPage />} />
+
+      {/* 一般会員専用ルート */}
+      <Route element={<MemberRoute />}>
+          <Route
+              path="/dog-profiles"
+              element={<DogProfilesPage />}
+          />
+      </Route>
 
       {/* 管理者専用ルート */}
       <Route path="/admin" element={<AdminRoute />}>
