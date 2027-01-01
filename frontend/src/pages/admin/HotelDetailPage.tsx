@@ -766,7 +766,6 @@ function HotelDetailContent({ hotelId }: HotelDetailContentProps) {
                                     犬種別の個別設定は、サイズ別の受け入れ条件より
                                     優先されます。
                                 </p>
-
                                 {hotel.hotel_dog_acceptances.length === 0 ? (
                                     <p className="text-sm text-gray-500">
                                         犬種別の個別設定はありません。

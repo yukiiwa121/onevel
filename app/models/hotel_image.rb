@@ -1,5 +1,5 @@
 class HotelImage < ApplicationRecord
-    MAX_IMAGES = 10
+    MAX_IMAGES = 20
     MAX_FILE_SIZE = 5.megabytes
     MAX_IMAGE_PIXELS = 40_000_000
     ALLOWED_CONTENT_TYPES = %w[
@@ -50,11 +50,9 @@ class HotelImage < ApplicationRecord
 
     def validate_image_count
         return unless hotel
-
         existing_images = hotel.hotel_images.where.not(id: id)
-
         if existing_images.count >= MAX_IMAGES
-            errors.add(:base, "画像は１宿につき最大１０枚まで登録できます")
+            errors.add(:base, "画像は1宿につき最大#{MAX_IMAGES}枚まで登録できます")
         end
     end
 

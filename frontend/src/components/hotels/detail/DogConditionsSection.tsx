@@ -69,11 +69,6 @@ function DogConditionsSection({
                         犬種別受け入れ条件
                     </h3>
 
-                    <p className="mb-4 text-sm text-gray-600">
-                        犬種別の条件が登録されている場合は、
-                        サイズ別の条件より優先されます。
-                    </p>
-
                     {hotel.hotel_dog_acceptances.length === 0 ? (
                         <p className="text-sm text-gray-500">
                             犬種別の個別条件は登録されていません。

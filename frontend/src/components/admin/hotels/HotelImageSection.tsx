@@ -227,7 +227,7 @@ function HotelImageSection({
             <p className="mb-4 text-xs text-gray-500">
                 JPEG・PNG・WebP形式 /
                 1枚5MBまで /
-                最大10枚
+                最大{MAX_HOTEL_IMAGES}枚
             </p>
 
             {/* ファイル選択 */}

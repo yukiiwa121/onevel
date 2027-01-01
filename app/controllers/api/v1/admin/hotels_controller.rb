@@ -663,7 +663,7 @@ module Api
 
                     hotel_image.errors.add(
                         :base,
-                        "画像は１宿につき最大１０枚まで登録できます"
+                        "画像は1宿につき最大#{HotelImage::MAX_IMAGES}枚まで登録できます"
                     )
 
                     raise ActiveRecord::RecordInvalid.new(hotel_image)
@@ -1029,7 +1029,7 @@ module Api
 
                         hotel_image.errors.add(
                             :base,
-                            "画像は１宿につき最大１０枚まで登録できます"
+                            "画像は1宿につき最大#{HotelImage::MAX_IMAGES}枚まで登録できます"
                         )
 
                         raise ActiveRecord::RecordInvalid.new(hotel_image)

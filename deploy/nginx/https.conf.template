@@ -26,7 +26,7 @@ server {
     listen 443 ssl;
     http2 on;
     server_name onevel.jp;
-    client_max_body_size 55m;
+    client_max_body_size 110m;
 
     ssl_certificate /etc/letsencrypt/live/${APP_HOST}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${APP_HOST}/privkey.pem;

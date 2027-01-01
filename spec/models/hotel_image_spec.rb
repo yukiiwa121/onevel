@@ -194,67 +194,68 @@ RSpec.describe HotelImage, type: :model do
     end
   end
 
-  describe "画像登録枚数の制限" do
-    it "最大登録枚数が10枚に設定されている" do
-      expect(HotelImage::MAX_IMAGES).to eq(10)
-    end
-
-    it "1宿につき10枚まで画像を登録できる" do
-      9.times do
-        create_hotel_image
-      end
-
-      expect {
-        create_hotel_image
-      }.to change(HotelImage, :count).by(1)
-
-      expect(hotel.hotel_images.count).to eq(10)
-    end
-
-    it "11枚目の画像は登録できない" do
-      10.times do
-        create_hotel_image
-      end
-
-      record = build_hotel_image
-
-      expect(record).not_to be_valid
-      expect(record.errors[:base]).to include(
-        "画像は１宿につき最大１０枚まで登録できます"
-      )
-
-      expect {
-        expect(record.save).to be false
-      }.not_to change(HotelImage, :count)
-
-      expect(hotel.hotel_images.count).to eq(10)
-    end
-
-    it "10枚登録済みでも既存画像を編集できる" do
-      records = Array.new(10) do
-        create_hotel_image
-      end
-
-      record = records.first
-
-      record.assign_attributes(
-        caption: "更新後のキャプション",
-        sort_order: 3
-      )
-
-      expect(record).to be_valid
-
-      expect {
-        record.save!
-      }.not_to change(HotelImage, :count)
-
-      expect(record.reload.caption).to eq(
-        "更新後のキャプション"
-      )
-      expect(record.sort_order).to eq(3)
-      expect(hotel.hotel_images.count).to eq(10)
-    end
+describe "画像登録枚数の制限" do
+  it "最大登録枚数が20枚に設定されている" do
+    expect(HotelImage::MAX_IMAGES).to eq(20)
   end
+
+  it "1宿につき最大枚数まで画像を登録できる" do
+    (HotelImage::MAX_IMAGES - 1).times do
+      create_hotel_image
+    end
+
+    expect {
+      create_hotel_image
+    }.to change(HotelImage, :count).by(1)
+
+    expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
+  end
+
+  it "最大枚数を超える画像は登録できない" do
+    HotelImage::MAX_IMAGES.times do
+      create_hotel_image
+    end
+
+    record = build_hotel_image
+
+    expect(record).not_to be_valid
+    expect(record.errors[:base]).to include(
+      "画像は1宿につき最大#{HotelImage::MAX_IMAGES}枚まで登録できます"
+    )
+
+    expect {
+      expect(record.save).to be false
+    }.not_to change(HotelImage, :count)
+
+    expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
+  end
+
+  it "最大枚数登録済みでも既存画像を編集できる" do
+    records = Array.new(HotelImage::MAX_IMAGES) do
+      create_hotel_image
+    end
+
+    record = records.first
+
+    record.assign_attributes(
+      caption: "更新後のキャプション",
+      sort_order: 3
+    )
+
+    expect(record).to be_valid
+
+    expect {
+      record.save!
+    }.not_to change(HotelImage, :count)
+
+    expect(record.reload.caption).to eq(
+      "更新後のキャプション"
+    )
+
+    expect(record.sort_order).to eq(3)
+    expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
+  end
+end
 
   describe "sort_orderの値の検証" do
     it "表示順を指定しない場合は初期値の1で保存される" do
