@@ -1128,9 +1128,9 @@ RSpec.describe "Admin Hotels API", type: :request do
                     expect(json["hotel"]["published"]).to be true
                 end
 
-                context "画像が10枚登録されている場合" do
+                context "画像が最大枚数登録されている場合" do
                     before do
-                        8.times do |index|
+                        (HotelImage::MAX_IMAGES - 2).times do |index|
                             create_hotel_image(
                                 hotel,
                                 caption: "追加画像#{index + 1}",
@@ -1140,8 +1140,8 @@ RSpec.describe "Admin Hotels API", type: :request do
                         end
                     end
 
-                    it "既存画像と新規画像の合計が10枚を超える場合は更新できない" do
-                      expect(hotel.hotel_images.count).to eq(10)
+                    it "既存画像と新規画像の合計が最大枚数を超える場合は更新できない" do
+                      expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
 
                       image = fixture_file_upload(
                           "valid.jpg",
@@ -1155,8 +1155,8 @@ RSpec.describe "Admin Hotels API", type: :request do
                                       hotel_images: {
                                           "0" => {
                                               image: image,
-                                              caption: "11枚目の画像",
-                                              sort_order: 11,
+                                              caption: "上限超過の画像",
+                                              sort_order: HotelImage::MAX_IMAGES + 1,
                                               is_primary: false
                                           }
                                       }
@@ -1168,11 +1168,11 @@ RSpec.describe "Admin Hotels API", type: :request do
                           :unprocessable_content
                       )
 
-                      expect(hotel.reload.hotel_images.count).to eq(10)
+                      expect(hotel.reload.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
                   end
 
-                  it "10枚登録済みでも画像を削除して新しい画像を追加できる" do
-                      expect(hotel.hotel_images.count).to eq(10)
+                  it "最大枚数登録済みでも画像を削除して新しい画像を追加できる" do
+                      expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
 
                       image = fixture_file_upload(
                           "valid.jpg",
@@ -1200,7 +1200,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
                       expect(response).to have_http_status(:ok)
 
-                      expect(hotel.reload.hotel_images.count).to eq(10)
+                      expect(hotel.reload.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
 
                       expect(
                           HotelImage.exists?(secondary_image.id)
@@ -2844,10 +2844,10 @@ RSpec.describe "Admin Hotels API", type: :request do
         expect(hotel.hotel_images.first.image).to be_attached
       end
 
-      it "画像を最大10枚まで登録できる" do
+      it "画像を最大枚数まで登録できる" do
         images = {}
 
-        10.times do |index|
+        HotelImage::MAX_IMAGES.times do |index|
           images[index.to_s] = {
             image: upload_image("valid.jpg", "image/jpeg"),
             sort_order: index + 1
@@ -2863,26 +2863,26 @@ RSpec.describe "Admin Hotels API", type: :request do
         expect {
           post "/api/v1/admin/hotels", params: params
         }.to change(Hotel, :count).by(1)
-          .and change(HotelImage, :count).by(10)
-          .and change(ActiveStorage::Blob, :count).by(10)
-          .and change(ActiveStorage::Attachment, :count).by(10)
+          .and change(HotelImage, :count).by(HotelImage::MAX_IMAGES)
+          .and change(ActiveStorage::Blob, :count).by(HotelImage::MAX_IMAGES)
+          .and change(ActiveStorage::Attachment, :count).by(HotelImage::MAX_IMAGES)
 
         expect(response).to have_http_status(:created)
 
         json = JSON.parse(response.body)
         hotel = Hotel.find(json["hotel"]["id"])
 
-        expect(hotel.hotel_images.count).to eq(10)
+        expect(hotel.hotel_images.count).to eq(HotelImage::MAX_IMAGES)
 
         expect(
           hotel.hotel_images.order(:sort_order).pluck(:sort_order)
-        ).to eq((1..10).to_a)
+        ).to eq((1..HotelImage::MAX_IMAGES).to_a)
       end
 
-      it "11枚以上の画像は登録できない" do
+      it "最大枚数を超える画像は登録できない" do
         images = {}
 
-        11.times do |index|
+        (HotelImage::MAX_IMAGES + 1).times do |index|
           images[index.to_s] = {
             image: upload_image("valid.jpg", "image/jpeg"),
             sort_order: index + 1
@@ -2908,8 +2908,8 @@ RSpec.describe "Admin Hotels API", type: :request do
 
         expect(json["errors"]).to include(
           {
-            "field" => "hotel.hotel_images.10.base",
-            "message" => "画像は１宿につき最大１０枚まで登録できます"
+             "field" => "hotel.hotel_images.#{HotelImage::MAX_IMAGES}.base",
+             "message" => "画像は1宿につき最大#{HotelImage::MAX_IMAGES}枚まで登録できます"
           }
         )
       end
@@ -4245,7 +4245,7 @@ RSpec.describe "Admin Hotels API", type: :request do
               ).to be(false)
           end
         end
-        it "11枚の画像が送信された場合はアップロードを実行せず422を返す" do
+        it "最大枚数を超える画像が送信された場合はアップロードを実行せず422を返す" do
             service = ActiveStorage::Blob.service
 
             allow(service).to receive(:upload)
@@ -4257,7 +4257,7 @@ RSpec.describe "Admin Hotels API", type: :request do
 
             images = {}
 
-            11.times do |index|
+            (HotelImage::MAX_IMAGES + 1).times do |index|
                 images[index.to_s] = {
                     image: upload_image(
                         "valid.jpg",
@@ -4292,8 +4292,8 @@ RSpec.describe "Admin Hotels API", type: :request do
                     "error" => "宿の登録に失敗しました",
                     "errors" => [
                         {
-                            "field" => "hotel.hotel_images.10.base",
-                            "message" => "画像は１宿につき最大１０枚まで登録できます"
+                            "field" => "hotel.hotel_images.#{HotelImage::MAX_IMAGES}.base",
+                            "message" => "画像は1宿につき最大#{HotelImage::MAX_IMAGES}枚まで登録できます"
                         }
                     ]
                 }

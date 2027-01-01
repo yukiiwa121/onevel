@@ -147,7 +147,7 @@ Before resource creation, use the IAM Policy Simulator in the console for the se
 - `config/database.yml`: production now reads the primary and three Solid connection URLs from environment variables. Development and test blocks are unchanged.
 - `config/storage.yml` and `config/environments/production.rb`: define S3 as production-only while preserving the existing disk services for development/test. Existing CookieStore, CSRF, Pundit and image validations are unchanged.
 - `.gitignore`: allow only the secret-free `.env.production.example` template through the existing env-file ignore rule.
-- `deploy/nginx/https.conf.template`: permits 55 MiB request bodies to accommodate the app's maximum of ten images at 5 MiB each plus multipart form overhead; the Nginx default 1 MiB limit would reject valid image submissions.
+- `deploy/nginx/https.conf.template`: permits 110 MiB request bodies to accommodate the app's maximum of twenty images at 5 MiB each plus multipart form overhead; the Nginx default 1 MiB limit would reject valid image submissions.
 - `compose.production.yml`, `deploy/nftables/onevel-imds.nft` and `deploy/systemd/onevel-imds-firewall.service`: isolate the app/database/proxy networks and persist a host IMDSv2 forwarding filter. The EC2 Docker service is ordered after that filter.
 
 ## First deployment and updates
